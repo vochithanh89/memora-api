@@ -1,0 +1,4 @@
+# Chép thành .dev.vars (đã gitignore). wrangler dev đọc file này làm secrets/vars local.
+APP_ENV=development
+JWT_SECRET=dev-only-change-me
+LLM_API_KEY=

@@ -1,0 +1,139 @@
+// Dữ liệu demo cho môi trường local. Chạy lại được nhiều lần (xóa user demo cũ trước khi tạo).
+import { eq } from 'drizzle-orm'
+import { createDb } from '../src/db/client'
+import { cards, decks, users } from '../src/db/schema'
+import { hashPassword } from '../src/lib/password'
+
+try {
+  process.loadEnvFile('.env')
+} catch {
+  // dùng DATABASE_URL từ môi trường
+}
+
+const DEMO_EMAIL = 'demo@memora.local'
+const DEMO_PASSWORD = 'demo1234'
+
+const WORDS: Array<[word: string, meaning: string, ipa: string, pos: string, example: string]> = [
+  ['abandon', 'từ bỏ', '/əˈbændən/', 'verb', 'They had to abandon the car in the snow.'],
+  ['benefit', 'lợi ích', '/ˈbenɪfɪt/', 'noun', 'Regular exercise has many health benefits.'],
+  [
+    'curious',
+    'tò mò',
+    '/ˈkjʊəriəs/',
+    'adjective',
+    'Children are naturally curious about the world.',
+  ],
+  [
+    'determine',
+    'xác định',
+    '/dɪˈtɜːmɪn/',
+    'verb',
+    'Tests will determine the cause of the problem.',
+  ],
+  [
+    'efficient',
+    'hiệu quả',
+    '/ɪˈfɪʃnt/',
+    'adjective',
+    'This engine is more efficient than the old one.',
+  ],
+  [
+    'frequent',
+    'thường xuyên',
+    '/ˈfriːkwənt/',
+    'adjective',
+    'She is a frequent visitor to the museum.',
+  ],
+  [
+    'generate',
+    'tạo ra',
+    '/ˈdʒenəreɪt/',
+    'verb',
+    'Solar panels generate electricity from sunlight.',
+  ],
+  ['hesitate', 'do dự', '/ˈhezɪteɪt/', 'verb', "Don't hesitate to ask if you need help."],
+  ['improve', 'cải thiện', '/ɪmˈpruːv/', 'verb', 'I want to improve my English pronunciation.'],
+  ['journey', 'chuyến đi', '/ˈdʒɜːni/', 'noun', 'The journey took three hours by train.'],
+  ['knowledge', 'kiến thức', '/ˈnɒlɪdʒ/', 'noun', 'Reading is a great way to gain knowledge.'],
+  ['legacy', 'di sản', '/ˈleɡəsi/', 'noun', 'The war left a legacy of hatred.'],
+  ['maintain', 'duy trì', '/meɪnˈteɪn/', 'verb', 'It is important to maintain a healthy diet.'],
+  ['negotiate', 'đàm phán', '/nɪˈɡəʊʃieɪt/', 'verb', 'The union negotiated a new contract.'],
+  ['obvious', 'rõ ràng', '/ˈɒbviəs/', 'adjective', 'It was obvious that she was tired.'],
+  ['persuade', 'thuyết phục', '/pəˈsweɪd/', 'verb', 'He persuaded me to join the club.'],
+  ['quality', 'chất lượng', '/ˈkwɒləti/', 'noun', 'We only sell products of the highest quality.'],
+  [
+    'reliable',
+    'đáng tin cậy',
+    '/rɪˈlaɪəbl/',
+    'adjective',
+    'She is a reliable source of information.',
+  ],
+  [
+    'significant',
+    'đáng kể',
+    '/sɪɡˈnɪfɪkənt/',
+    'adjective',
+    'There was a significant increase in sales.',
+  ],
+  ['tolerate', 'chịu đựng', '/ˈtɒləreɪt/', 'verb', 'I cannot tolerate such rude behaviour.'],
+]
+
+const { db, client } = createDb(process.env.DATABASE_URL!)
+
+try {
+  await db.delete(users).where(eq(users.email, DEMO_EMAIL))
+
+  const [user] = await db
+    .insert(users)
+    .values({
+      email: DEMO_EMAIL,
+      passwordHash: await hashPassword(DEMO_PASSWORD),
+      name: 'Demo User',
+      level: 'B1',
+      abGroup: 'adaptive',
+    })
+    .returning()
+
+  const deckSpecs = [
+    {
+      title: 'IELTS Core Vocabulary',
+      description: 'Từ vựng học thuật thường gặp',
+      words: WORDS.slice(0, 12),
+    },
+    {
+      title: 'Everyday English',
+      description: 'Từ vựng giao tiếp hằng ngày',
+      words: WORDS.slice(12),
+    },
+  ]
+
+  for (const spec of deckSpecs) {
+    const [deck] = await db
+      .insert(decks)
+      .values({
+        userId: user!.id,
+        title: spec.title,
+        description: spec.description,
+        cardCount: spec.words.length,
+      })
+      .returning()
+
+    await db.insert(cards).values(
+      spec.words.map(([word, meaning, ipa, partOfSpeech, example]) => ({
+        deckId: deck!.id,
+        word,
+        wordNormalized: word.trim().toLowerCase(),
+        meaning,
+        ipa,
+        partOfSpeech,
+        example,
+      })),
+    )
+  }
+
+  console.log(
+    `Seeded ${DEMO_EMAIL} / ${DEMO_PASSWORD} with ${deckSpecs.length} decks, ${WORDS.length} cards`,
+  )
+} finally {
+  await client.end()
+}

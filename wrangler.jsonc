@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Top-level = production. `wrangler dev` cũng dùng cấu hình này.
+  "name": "memora-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+  // postgres.js cần các module Node (net, tls, crypto…)
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_ENV": "production",
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // TODO: `npx wrangler hyperdrive create memora-prod --connection-string=...` rồi dán id vào đây
+      "id": "00000000000000000000000000000000",
+    },
+  ],
+  "env": {
+    "staging": {
+      "name": "memora-api-staging",
+      "vars": {
+        "APP_ENV": "staging",
+      },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          // TODO: id của Hyperdrive staging
+          "id": "00000000000000000000000000000000",
+        },
+      ],
+    },
+  },
+}
