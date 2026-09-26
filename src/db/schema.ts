@@ -30,6 +30,7 @@ export const srsAlgorithm = pgEnum('srs_algorithm', ['sm2', 'hlr'])
 export const abGroup = pgEnum('ab_group', ['sm2', 'adaptive'])
 export const aiTask = pgEnum('ai_task', ['autofill', 'text_to_deck', 'difficulty'])
 export const aiStatus = pgEnum('ai_status', ['success', 'cached', 'error'])
+export const reviewSource = pgEnum('review_source', ['flashcard', 'quiz'])
 export const emailTokenPurpose = pgEnum('email_token_purpose', ['verify_email', 'reset_password'])
 
 export const users = pgTable('users', {
@@ -182,6 +183,8 @@ export const reviewLogs = pgTable(
     algorithm: srsAlgorithm().notNull(),
     predictedP: doublePrecision(),
     modelVersion: integer(),
+    // Trắc nghiệm có 25% đoán trúng → F7/F8 cần tách nguồn khi huấn luyện / đánh giá
+    source: reviewSource().notNull().default('flashcard'),
   },
   (t) => [index().on(t.userId, t.reviewedAt), index().on(t.cardId)],
 )

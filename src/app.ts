@@ -5,14 +5,22 @@ import type { AppEnv } from './env'
 import { dbMiddleware } from './middlewares/db'
 import { errorHandler, notFoundHandler } from './middlewares/error'
 import { authRoutes } from './routes/auth'
+import { cardRoutes } from './routes/cards'
+import { deckRoutes } from './routes/decks'
 import { healthRoutes } from './routes/health'
 import { meRoutes } from './routes/me'
+import { reviewRoutes } from './routes/reviews'
+import { statsRoutes } from './routes/stats'
 
 const v1 = new Hono<AppEnv>()
   .use(dbMiddleware)
   .route('/health', healthRoutes)
   .route('/auth', authRoutes)
   .route('/me', meRoutes)
+  .route('/decks', deckRoutes)
+  .route('/cards', cardRoutes)
+  .route('/reviews', reviewRoutes)
+  .route('/stats', statsRoutes)
 
 export const app = new Hono<AppEnv>()
   .use(requestId())

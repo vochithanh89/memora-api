@@ -51,5 +51,8 @@ export default defineConfig({
   test: {
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['./test/setup.ts'],
+    // Test đầu tiên của mỗi file phải khởi động worker và băm PBKDF2 (100k vòng) khi đăng ký,
+    // trong lúc nhiều file chạy song song → vượt mặc định 5s.
+    testTimeout: 20_000,
   },
 })

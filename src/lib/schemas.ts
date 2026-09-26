@@ -20,3 +20,33 @@ export const timezoneSchema = z.string().refine((tz) => {
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
 export const levelSchema = z.enum(LEVELS)
+
+/** Chuỗi tùy chọn: trim, rỗng → null. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => v || null)
+
+// --- Deck ---
+
+export const deckTitleSchema = z.string().trim().min(1, 'Required').max(120)
+export const deckDescriptionSchema = optionalText(500)
+/** Mã ngôn ngữ BCP 47 của từ vựng trong deck (dùng chọn giọng phát âm), vd `en`, `en-GB`. */
+export const deckLanguageSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/, 'Invalid language code')
+
+// --- Card ---
+
+export const cardInputSchema = z.object({
+  word: z.string().trim().min(1, 'Required').max(100),
+  meaning: z.string().trim().min(1, 'Required').max(500),
+  ipa: optionalText(100),
+  partOfSpeech: optionalText(40),
+  example: optionalText(500),
+})
+export type CardInput = z.infer<typeof cardInputSchema>

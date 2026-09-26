@@ -74,6 +74,38 @@ export async function registerClient(overrides: Record<string, unknown> = {}) {
   return { client, email, user }
 }
 
+export type TestDeck = { id: string; title: string; cardCount: number }
+
+/** Tạo deck cho client đang đăng nhập. */
+export async function createDeck(client: TestClient, body: Record<string, unknown> = {}) {
+  const res = await client.request('/v1/decks', { json: { title: 'Test deck', ...body } })
+  if (res.status !== 201) throw new Error(`create deck failed: ${res.status} ${await res.text()}`)
+  return ((await res.json()) as { deck: TestDeck }).deck
+}
+
+export type TestCard = { id: string; word: string; meaning: string; status: string }
+
+/** Thêm các từ `words` (nghĩa tự sinh) vào deck. */
+export async function addCards(client: TestClient, deckId: string, words: string[]) {
+  const res = await client.request(`/v1/decks/${deckId}/cards`, {
+    json: { cards: words.map((word) => ({ word, meaning: `nghĩa của ${word}` })) },
+  })
+  if (res.status !== 201) throw new Error(`add cards failed: ${res.status} ${await res.text()}`)
+  return ((await res.json()) as { created: TestCard[] }).created
+}
+
+/** Gửi một lượt ôn. */
+export function review(
+  client: TestClient,
+  cardId: string,
+  recalled: boolean,
+  extra: Record<string, unknown> = {},
+) {
+  return client.request('/v1/reviews', {
+    json: { cardId, recalled, responseMs: 2000, clientReviewId: crypto.randomUUID(), ...extra },
+  })
+}
+
 /** Truy cập DB test trực tiếp để chuẩn bị / kiểm tra dữ liệu. Nhớ gọi `close()`. */
 export function testDb() {
   const { db, client } = createDb(env.HYPERDRIVE.connectionString)

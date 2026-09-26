@@ -49,6 +49,9 @@ Chạy local:
   - `registerClient()` tạo user mới đã xác thực email và đang đăng nhập; `registerUnverified()` dừng trước bước xác thực; `testDb()` truy cập DB trực tiếp khi cần chuẩn bị dữ liệu.
   - Dịch vụ ngoài được giả lập trong `test/fakes.ts` bằng cách chặn `fetch` (worker chạy chung isolate với test): email gửi tới Resend vào mảng `sentEmails` (lấy token bằng `lastEmailToken()`); token endpoint của Google trả theo `mockGoogleToken()`.
   - Email trong test luôn sinh ngẫu nhiên (`uniqueEmail()`), không cần dọn DB giữa các test.
+  - Helper cho F3–F5: `createDeck()`, `addCards()`, `review()`. Muốn thẻ đến hạn ngay thì sửa `study_progress.due_at` qua `testDb()`.
+  - `testTimeout` là 20s: test đầu tiên của mỗi file chậm vì khởi động worker cộng với băm PBKDF2, trong lúc nhiều file chạy song song.
+  - Hàm thuần (`src/srs/*`, `src/lib/csv.ts`, `computeStreak`) có unit test trong `test/units.test.ts`.
   - `vitest.config.ts` alias `pg-protocol` và `pg-cloudflare` sang bản CJS/workerd, vì module runner của vitest không tự resolve đúng như wrangler.
 - **Sửa schema:** sửa `src/db/schema.ts` → `npm run db:generate` → xem lại file SQL trong `drizzle/` → `npm run db:migrate`. Extension Postgres (vd `pg_trgm`) phải viết trong custom migration (`drizzle-kit generate --custom`).
 
@@ -74,11 +77,19 @@ Chạy local:
   - Token gửi qua email tạo / tiêu bằng `issueEmailToken()` / `consumeEmailToken()`: dùng một lần, DB chỉ lưu sha256.
   - Link trong email và redirect sau OAuth dùng `env.APP_URL` (URL của frontend); `next` luôn qua `safeNextPath()`.
 - **Phân quyền:**
-  - Mọi truy vấn deck / card phải lọc theo user hiện tại, dùng helper `getOwnedDeck()`.
-  - Không phải chủ thì trả **404**.
+  - Mọi truy vấn deck / card phải lọc theo user hiện tại, dùng helper `getOwnedDeck()` (card thì join qua deck).
+  - Không phải chủ hoặc id không phải UUID (`isUuid()`) thì trả **404**.
+- **Deck / card:**
+  - Sau khi thêm / xóa thẻ, gọi `refreshDeckCardCount()` để giữ đúng `card_count` (tiến độ "chưa học" tính từ cột này).
+  - Chống trùng từ qua `normalizeWord()` và unique index `(deck_id, word_normalized)`.
+  - Thẻ tạo cùng một lần có `created_at` cách nhau 1ms để giữ đúng thứ tự người dùng nhập.
+- **Tiến độ:**
+  - Trạng thái của thẻ lấy từ `study_progress`: chưa có dòng → `new`; `streak = 0` → `learning` (chưa nhớ); `streak ≥ 1` → `mastered` (đã nhớ). Dùng `cardStatus()`.
+  - Mọi số liệu tổng hợp tính bằng SQL aggregate, không tính trong JS.
 - **`POST /reviews`:**
-  - Ghi `review_logs` và `study_progress` trong **một transaction**.
-  - Ghi đủ các cột feature (`delta_days`, `response_ms`, `algorithm`, `predicted_p`, `model_version`). Thiếu thì không bổ sung lại được.
+  - Ghi `review_logs` và `study_progress` trong **một transaction**, khóa dòng `study_progress` bằng `FOR UPDATE`.
+  - Ghi đủ các cột feature (`delta_days`, `response_ms`, `algorithm`, `predicted_p`, `model_version`, `source`). Thiếu thì không bổ sung lại được.
+  - `delta_days = null` nghĩa là lần ôn đầu tiên của thẻ; giới hạn "thẻ mới mỗi ngày" đếm dựa vào điều này.
 - **LLM:**
   - Gọi qua `src/ai/llm-client.ts`.
   - Luôn tra `ai_cache` và kiểm tra quota trước khi gọi.

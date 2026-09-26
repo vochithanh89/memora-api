@@ -198,7 +198,7 @@ Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở
   - Trả luôn đáp án đúng: đây là tự luyện, không phải thi có chấm điểm, nên không cần giấu đáp án phía server.
 - **Ghi kết quả:**
   - Mỗi câu trả lời gửi qua `POST /reviews` giống flashcard (đúng = nhớ), nên tiến độ và lịch ôn đều cập nhật.
-  - `review_logs` thêm cột `source` (`flashcard` \| `quiz`). Trắc nghiệm có xác suất đoán trúng 25%, nên F7/F8 phải tách hoặc thêm feature cho `source` khi huấn luyện và đánh giá.
+  - `review_logs.source` (`flashcard` \| `quiz`, đã có từ F5) phân biệt nguồn. Trắc nghiệm có xác suất đoán trúng 25%, nên F7/F8 phải tách hoặc thêm feature cho `source` khi huấn luyện và đánh giá.
 - **Test:** đủ 4 đáp án không trùng nhau, `answerIndex` đúng, deck ít thẻ, deck của user khác trả 404, `source` được ghi vào log.
 
 ## F10 — Hoàn thiện
