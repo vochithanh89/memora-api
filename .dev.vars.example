@@ -2,3 +2,16 @@
 APP_ENV=development
 JWT_SECRET=dev-only-change-me
 LLM_API_KEY=
+
+# Frontend local (link trong email và redirect sau khi đăng nhập Google)
+APP_URL=http://localhost:4321
+
+# Để trống RESEND_API_KEY thì email chỉ được in ra console của `npm run dev`, không gửi thật.
+# Với key thật mà chưa verify domain, dùng sender test của Resend (chỉ gửi được tới email chủ tài khoản).
+RESEND_API_KEY=
+EMAIL_FROM=Memora <onboarding@resend.dev>
+
+# Google Cloud Console → Credentials → OAuth client ID (Web application)
+# Authorized redirect URI: http://localhost:4321/api/v1/auth/google/callback
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

@@ -15,6 +15,20 @@
       "when": 1790398976817,
       "tag": "0001_init",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790400819287,
+      "tag": "0002_refresh_token_rotated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790402610963,
+      "tag": "0003_email_verification_and_oauth",
+      "breakpoints": true
     }
   ]
 }

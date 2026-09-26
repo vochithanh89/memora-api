@@ -30,12 +30,16 @@ export const srsAlgorithm = pgEnum('srs_algorithm', ['sm2', 'hlr'])
 export const abGroup = pgEnum('ab_group', ['sm2', 'adaptive'])
 export const aiTask = pgEnum('ai_task', ['autofill', 'text_to_deck', 'difficulty'])
 export const aiStatus = pgEnum('ai_status', ['success', 'cached', 'error'])
+export const emailTokenPurpose = pgEnum('email_token_purpose', ['verify_email', 'reset_password'])
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
   // Luôn lưu dạng lowercase + trim
   email: text().notNull().unique(),
-  passwordHash: text().notNull(),
+  // null: tài khoản chỉ đăng nhập bằng Google (chưa đặt mật khẩu)
+  passwordHash: text(),
+  // null: chưa xác thực email → chưa được đăng nhập bằng mật khẩu
+  emailVerifiedAt: timestamp({ withTimezone: true }),
   name: text().notNull(),
   timezone: text().notNull().default('Asia/Ho_Chi_Minh'),
   level: text(),
@@ -54,9 +58,45 @@ export const refreshTokens = pgTable(
     tokenHash: text().notNull().unique(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     revokedAt: timestamp({ withTimezone: true }),
+    // Chỉ có khi token bị thay bằng token mới (refresh). Thu hồi do logout / đổi mật khẩu thì null.
+    rotatedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.userId)],
+)
+
+/** Token một lần gửi qua email (xác thực email, đặt lại mật khẩu). DB chỉ lưu sha256. */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: emailTokenPurpose().notNull(),
+    tokenHash: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId, t.purpose, t.createdAt)],
+)
+
+/** Tài khoản đăng nhập ngoài (hiện chỉ có Google), liên kết với user. */
+export const oauthAccounts = pgTable(
+  'oauth_accounts',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text().notNull(),
+    // `sub` trong id_token của Google — định danh cố định, email có thể đổi
+    providerUserId: text().notNull(),
+    email: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.provider, t.providerUserId), index().on(t.userId)],
 )
 
 export const decks = pgTable(

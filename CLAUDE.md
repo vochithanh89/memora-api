@@ -2,7 +2,7 @@
 
 Backend cho Memora — ứng dụng flashcard học từ vựng, có AI sinh nội dung và lịch ôn tập thích ứng (SM-2 → Half-Life Regression).
 
-Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive · Drizzle ORM · zod · Vitest (`@cloudflare/vitest-pool-workers`).
+Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · Drizzle ORM · zod · Vitest (`@cloudflare/vitest-pool-workers`).
 
 ## Tài liệu
 
@@ -36,12 +36,20 @@ Chạy local:
   - `DATABASE_URL`: cho drizzle-kit và scripts.
   - `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`: `wrangler dev` tự đọc biến này.
   - `TEST_DATABASE_URL`: cho test.
-- **`.dev.vars`** (chép từ `.dev.vars.example`) chứa `JWT_SECRET` và `LLM_API_KEY`.
-- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234`.
+- **`.dev.vars`** (chép từ `.dev.vars.example`) chứa:
+  - Secrets: `JWT_SECRET`, `LLM_API_KEY`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`.
+  - Biến ghi đè `wrangler.jsonc` khi dev: `APP_URL=http://localhost:4321`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`.
+- **Email khi dev:** mọi email (xác thực, đặt lại mật khẩu) đều được **in ra console** của `npm run dev`, lấy link ở đó. Nếu chưa verify domain trên Resend thì chỉ gửi thật được tới email chủ tài khoản Resend.
+- **Đăng nhập Google khi dev:** cần `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` và redirect URI `http://localhost:4321/api/v1/auth/google/callback` trong Google Cloud Console (xem `docs/deploy.md`). Còn trống thì nút Google chỉ báo "chưa được bật".
+- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234` (đã xác thực email).
 - **Test:**
   - Chạy trong workerd, dùng DB `memora_test`.
   - `test/global-setup.ts` tự apply migration trước khi chạy.
-  - Gọi Worker bằng `exports.default.fetch()` từ `cloudflare:workers`.
+  - Gọi Worker qua `TestClient` trong `test/helpers.ts`: tự lưu cookie, mỗi client có IP riêng để không đụng rate limit.
+  - `registerClient()` tạo user mới đã xác thực email và đang đăng nhập; `registerUnverified()` dừng trước bước xác thực; `testDb()` truy cập DB trực tiếp khi cần chuẩn bị dữ liệu.
+  - Dịch vụ ngoài được giả lập trong `test/fakes.ts` bằng cách chặn `fetch` (worker chạy chung isolate với test): email gửi tới Resend vào mảng `sentEmails` (lấy token bằng `lastEmailToken()`); token endpoint của Google trả theo `mockGoogleToken()`.
+  - Email trong test luôn sinh ngẫu nhiên (`uniqueEmail()`), không cần dọn DB giữa các test.
+  - `vitest.config.ts` alias `pg-protocol` và `pg-cloudflare` sang bản CJS/workerd, vì module runner của vitest không tự resolve đúng như wrangler.
 - **Sửa schema:** sửa `src/db/schema.ts` → `npm run db:generate` → xem lại file SQL trong `drizzle/` → `npm run db:migrate`. Extension Postgres (vd `pg_trgm`) phải viết trong custom migration (`drizzle-kit generate --custom`).
 
 ## Quy tắc code
@@ -53,8 +61,18 @@ Chạy local:
   - Hash mật khẩu dùng PBKDF2, tối đa 100.000 vòng lặp.
 - **DB client:** tạo mới cho mỗi request (middleware `db`), không giữ client ở module scope.
 - **Migration:** chỉ chạy từ local / CI, **không bao giờ** chạy trong Worker.
-- **Input:** mọi input đều validate bằng zod (`@hono/zod-validator`).
-- **Lỗi:** luôn trả dạng `{ error: { code, message } }`.
+- **Input:** mọi input đều validate bằng helper `validate()` trong `src/lib/validate.ts` (bọc `zValidator`, trả lỗi đúng format kèm `fields`). Schema dùng chung (email, password, timezone…) nằm ở `src/lib/schemas.ts`.
+- **Lỗi:**
+  - Luôn trả dạng `{ error: { code, message } }`; ném `AppError(status, code, message)` từ service.
+  - `message` bằng tiếng Anh; frontend hiển thị theo `code`, nên thêm `code` mới thì báo cho frontend (`src/lib/errors.ts`).
+  - Không trả **401** cho lỗi nghiệp vụ (vd sai mật khẩu hiện tại), vì frontend coi 401 là hết phiên và sẽ gọi refresh.
+- **Auth:**
+  - Route cần đăng nhập dùng middleware `requireAuth`, lấy user qua `c.var.userId`.
+  - Cookie phiên đọc / ghi qua `src/lib/cookies.ts`.
+  - User trả ra client luôn chọn cột qua `publicUserColumns`, không bao giờ trả `passwordHash` hay `abGroup`.
+  - Endpoint nhận email từ người dùng (gửi lại xác thực, quên mật khẩu) luôn trả 204, không để lộ email nào đã đăng ký.
+  - Token gửi qua email tạo / tiêu bằng `issueEmailToken()` / `consumeEmailToken()`: dùng một lần, DB chỉ lưu sha256.
+  - Link trong email và redirect sau OAuth dùng `env.APP_URL` (URL của frontend); `next` luôn qua `safeNextPath()`.
 - **Phân quyền:**
   - Mọi truy vấn deck / card phải lọc theo user hiện tại, dùng helper `getOwnedDeck()`.
   - Không phải chủ thì trả **404**.

@@ -1,0 +1,81 @@
+import { env, exports } from 'cloudflare:workers'
+import { createDb } from '../src/db/client'
+import { lastEmailToken } from './fakes'
+
+/**
+ * Client giả lập trình duyệt: tự lưu cookie từ `Set-Cookie` và gửi lại ở request sau.
+ * Mỗi client có IP riêng để không đụng rate limit của nhau.
+ */
+export class TestClient {
+  readonly cookies = new Map<string, string>()
+
+  constructor(readonly ip = `10.${rand()}.${rand()}.${rand()}`) {}
+
+  async request(
+    path: string,
+    init: { method?: string; json?: unknown; headers?: Record<string, string> } = {},
+  ) {
+    const headers = new Headers(init.headers)
+    headers.set('cf-connecting-ip', this.ip)
+    if (this.cookies.size) {
+      headers.set('cookie', [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '))
+    }
+    if (init.json !== undefined) headers.set('content-type', 'application/json')
+
+    const res = await exports.default.fetch(`http://api.test${path}`, {
+      method: init.method ?? (init.json !== undefined ? 'POST' : 'GET'),
+      headers,
+      body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+      // Giữ nguyên 302 (vd redirect sang Google) để test kiểm tra được header Location.
+      redirect: 'manual',
+    })
+    this.storeCookies(res)
+    return res
+  }
+
+  private storeCookies(res: Response) {
+    for (const header of res.headers.getSetCookie()) {
+      const [pair = '', ...attrs] = header.split(';')
+      const eq = pair.indexOf('=')
+      const name = pair.slice(0, eq).trim()
+      const value = pair.slice(eq + 1).trim()
+      const expired = !value || attrs.some((a) => /^\s*max-age=0\s*$/i.test(a))
+      if (expired) this.cookies.delete(name)
+      else this.cookies.set(name, value)
+    }
+  }
+}
+
+const rand = () => Math.floor(Math.random() * 254) + 1
+
+export const uniqueEmail = () => `user-${crypto.randomUUID()}@test.local`
+
+export const PASSWORD = 'correct-horse-battery'
+
+/** Đăng ký nhưng chưa xác thực email (chưa có phiên đăng nhập). */
+export async function registerUnverified(overrides: Record<string, unknown> = {}) {
+  const client = new TestClient()
+  const email = (overrides.email as string | undefined) ?? uniqueEmail()
+  const res = await client.request('/v1/auth/register', {
+    json: { email, password: PASSWORD, name: 'Test User', ...overrides },
+  })
+  if (res.status !== 201) throw new Error(`register failed: ${res.status} ${await res.text()}`)
+  const { user } = (await res.json()) as { user: { id: string; email: string } }
+  return { client, email, user }
+}
+
+/** Đăng ký + bấm link xác thực trong email → user đã xác thực và đang đăng nhập. */
+export async function registerClient(overrides: Record<string, unknown> = {}) {
+  const { client, email, user } = await registerUnverified(overrides)
+  const res = await client.request('/v1/auth/verify-email', {
+    json: { token: lastEmailToken(email, '/verify-email') },
+  })
+  if (res.status !== 200) throw new Error(`verify failed: ${res.status} ${await res.text()}`)
+  return { client, email, user }
+}
+
+/** Truy cập DB test trực tiếp để chuẩn bị / kiểm tra dữ liệu. Nhớ gọi `close()`. */
+export function testDb() {
+  const { db, client } = createDb(env.HYPERDRIVE.connectionString)
+  return { db, close: () => client.end() }
+}

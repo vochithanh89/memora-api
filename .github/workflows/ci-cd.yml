@@ -67,9 +67,13 @@ jobs:
           secrets: |
             JWT_SECRET
             LLM_API_KEY
+            RESEND_API_KEY
+            GOOGLE_CLIENT_SECRET
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
   deploy-production:
     name: Deploy production
@@ -99,6 +103,10 @@ jobs:
           secrets: |
             JWT_SECRET
             LLM_API_KEY
+            RESEND_API_KEY
+            GOOGLE_CLIENT_SECRET
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}

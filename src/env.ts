@@ -6,5 +6,7 @@ export type AppEnv = {
   Bindings: Env
   Variables: RequestIdVariables & {
     db: Db
+    /** Có sau middleware `requireAuth` */
+    userId: string
   }
 }

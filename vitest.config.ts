@@ -1,5 +1,9 @@
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { cloudflareTest } from '@cloudflare/vitest-pool-workers'
 import { defineConfig } from 'vitest/config'
+
+const require = createRequire(import.meta.url)
 
 try {
   process.loadEnvFile('.env')
@@ -18,11 +22,34 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
-        bindings: { APP_ENV: 'test', JWT_SECRET: 'test-secret', LLM_API_KEY: '' },
+        bindings: {
+          APP_ENV: 'test',
+          APP_URL: 'http://app.test',
+          JWT_SECRET: 'test-secret',
+          LLM_API_KEY: '',
+          // Có key để đi qua nhánh gọi Resend thật; test/fakes.ts chặn request đó.
+          RESEND_API_KEY: 'test-resend-key',
+          EMAIL_FROM: 'Memora Test <test@memora.local>',
+          GOOGLE_CLIENT_ID: 'test-google-client-id',
+          GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
+        },
       },
     }),
   ],
+  resolve: {
+    alias: {
+      // Export "import" của pg-protocol trỏ tới file ESM `.js` trong package CommonJS; module
+      // runner của vitest không load được (wrangler/esbuild thì được). Dùng bản CJS khi test.
+      'pg-protocol': require.resolve('pg-protocol'),
+      // Tương tự: export mặc định của pg-cloudflare là file rỗng, bản thật nằm sau condition `workerd`.
+      'pg-cloudflare': join(
+        dirname(require.resolve('pg-cloudflare/package.json')),
+        'dist/index.js',
+      ),
+    },
+  },
   test: {
     globalSetup: ['./test/global-setup.ts'],
+    setupFiles: ['./test/setup.ts'],
   },
 })

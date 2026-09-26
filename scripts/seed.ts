@@ -91,6 +91,7 @@ try {
       name: 'Demo User',
       level: 'B1',
       abGroup: 'adaptive',
+      emailVerifiedAt: new Date(),
     })
     .returning()
 

@@ -20,13 +20,14 @@
     "@hono/zod-validator": "^0.9.1",
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.9",
-    "postgres": "^3.4.9",
+    "pg": "^8.23.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.3",
+    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.11.0",
     "globals": "^17.12.0",
