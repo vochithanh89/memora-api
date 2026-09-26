@@ -1,6 +1,6 @@
 # Memora API — Lộ trình chức năng
 
-Các chức năng F0–F10 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
+Các chức năng F0–F11 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
 ## Thứ tự và phụ thuộc
@@ -9,15 +9,24 @@ Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
                   │
                   ▼
-               F3 Deck ─► F4 Card ─► F5 Học + SM-2 + Review today ─┬─► F7 Adaptive HLR ─► F8 Đánh giá & A/B
-                             │                                    │                        │
-                             └────────► F6 AI sinh nội dung ──────┘                        ▼
-                                                                                   F9 Dashboard ─► F10 Hoàn thiện
+               F3 Deck ─► F4 Card ─► F5 Học + SM-2 + Review today + Tiến độ cơ bản ─┬─► F7 Adaptive HLR ─► F8 Đánh giá & A/B
+                             │                                                      │                        │
+                             └────────► F6 AI sinh nội dung ────────────────────────┤                        ▼
+                                                                                    └─► F11 Trắc nghiệm   F9 Dashboard nâng cao ─► F10 Hoàn thiện
 ```
 
 - **SM-2 được gộp vào F5.** `POST /reviews` phải tính `due_at` ngay từ đầu, nên không tách SM-2 thành một bước sau.
+- **Tiến độ cơ bản được gộp vào F5.** "Theo dõi tiến độ" là yêu cầu bắt buộc của đề tài, nên không để nằm sau phần mở rộng (F7). F9 chỉ còn phần biểu đồ nâng cao.
 - **F5 lên production ngày 18/10** để người dùng thử bắt đầu tạo `review_logs` thật, làm dữ liệu cho F7.
 - **Chia `ab_group` ngay lúc đăng ký (F1),** không đợi tới F8.
+
+**Thứ tự ưu tiên khi trễ lịch:**
+
+| Nhóm                 | Chức năng                                             | Ghi chú                            |
+| -------------------- | ----------------------------------------------------- | ---------------------------------- |
+| Bắt buộc theo đề tài | F1–F5                                                 | Gồm tiến độ cơ bản; không được cắt |
+| Mở rộng đề tài gợi ý | F11 (trắc nghiệm), F9 (biểu đồ), F7–F8 (SRS nâng cao) |                                    |
+| Ngoài đề             | F6 (AI sinh nội dung)                                 | Cắt đầu tiên nếu thiếu thời gian   |
 
 ---
 
@@ -103,9 +112,28 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Tính `due_at`.
 - **Thêm endpoint:** `GET /reviews/due` và `GET /reviews/due/count`.
 - **Chống ghi trùng:** client gửi kèm `clientReviewId`, API bỏ qua request trùng id (trường hợp double click).
-- **Test:** unit test SM-2 theo bảng giá trị mong đợi, test chống ghi trùng.
+- **Tiến độ cơ bản (bắt buộc theo đề tài):**
+  - Trạng thái mỗi thẻ của user, tính từ `study_progress`:
 
-**Hoàn thành khi:** thẻ đã ôn biến mất khỏi danh sách đến hạn và quay lại đúng ngày. Sau đó **deploy production** để người dùng thử bắt đầu dùng.
+    | Trạng thái | Điều kiện                                     |
+    | ---------- | --------------------------------------------- |
+    | Chưa học   | Chưa có dòng trong `study_progress`           |
+    | Chưa nhớ   | Lần ôn gần nhất bấm "Chưa nhớ" (`streak = 0`) |
+    | Đã nhớ     | Lần ôn gần nhất bấm "Đã nhớ" (`streak ≥ 1`)   |
+
+  - `GET /decks` và `GET /decks/:id` trả thêm `progress: { new, learning, mastered, due }`, tính bằng một SQL aggregate.
+  - `GET /stats/overview`: tổng số từ đã học / đã nhớ, tỉ lệ nhớ đúng, streak số ngày học liên tiếp (gom theo `users.timezone`).
+- **Test:**
+  - Unit test SM-2 theo bảng giá trị mong đợi.
+  - Test chống ghi trùng.
+  - Số liệu `progress` đúng sau một chuỗi lượt ôn.
+
+**Hoàn thành khi:**
+
+- Thẻ đã ôn biến mất khỏi danh sách đến hạn và quay lại đúng ngày.
+- Số chưa học / chưa nhớ / đã nhớ của deck cập nhật sau mỗi lượt ôn.
+
+Sau đó **deploy production** để người dùng thử bắt đầu dùng.
 
 ## F6 — AI sinh nội dung
 
@@ -153,12 +181,25 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Chỉ tính user có từ 50 lượt ôn trở lên.
   - Báo cáo kèm khoảng tin cậy.
 
-## F9 — Thống kê
+## F9 — Thống kê nâng cao
 
-- **`stats/overview`:** số từ đã học, tỉ lệ ghi nhớ, streak. Streak gom theo ngày dựa trên `users.timezone`.
+Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở F5. F9 thêm phần biểu đồ:
+
 - **`stats/timeline`, `stats/forgetting-curve`:** tính bằng SQL aggregate, không tính trong JS.
 - **`cards/:id/recall`:** dự đoán bằng HLR cho mọi user, kể cả nhóm SM-2 (chỉ để hiển thị).
 - **Test:** đối chiếu kết quả với truy vấn SQL viết tay trên dữ liệu seed.
+
+## F11 — Chế độ thi trắc nghiệm
+
+- **`GET /decks/:id/quiz?count=10&direction=word_to_meaning|meaning_to_word`**
+  - Chọn ngẫu nhiên `count` thẻ trong deck, ưu tiên thẻ "chưa nhớ" và đến hạn.
+  - Mỗi câu gồm `{ cardId, prompt, options[4], answerIndex }`.
+  - 3 đáp án sai lấy từ các thẻ khác trong cùng deck; deck ít hơn 4 thẻ thì lấy thêm từ các deck khác của user. Cần tối thiểu 2 thẻ, nếu không thì trả 400 `quiz_not_enough_cards`.
+  - Trả luôn đáp án đúng: đây là tự luyện, không phải thi có chấm điểm, nên không cần giấu đáp án phía server.
+- **Ghi kết quả:**
+  - Mỗi câu trả lời gửi qua `POST /reviews` giống flashcard (đúng = nhớ), nên tiến độ và lịch ôn đều cập nhật.
+  - `review_logs` thêm cột `source` (`flashcard` \| `quiz`). Trắc nghiệm có xác suất đoán trúng 25%, nên F7/F8 phải tách hoặc thêm feature cho `source` khi huấn luyện và đánh giá.
+- **Test:** đủ 4 đáp án không trùng nhau, `answerIndex` đúng, deck ít thẻ, deck của user khác trả 404, `source` được ghi vào log.
 
 ## F10 — Hoàn thiện
 
@@ -170,15 +211,15 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 
 ## Lịch (phần API)
 
-| Tuần          | Chức năng  | Backend                                         | AI/ML                                          | DevOps                           | QA                         |
-| ------------- | ---------- | ----------------------------------------------- | ---------------------------------------------- | -------------------------------- | -------------------------- |
-| 26/09 – 04/10 | F0, F1, F2 | Scaffold, schema, auth, hồ sơ                   | Review schema; prototype `llm-client` + prompt | Neon, Hyperdrive, Workers, CI/CD | Test auth                  |
-| 05/10 – 11/10 | F3, F4     | Deck, Card, import CSV                          | `sm2.ts` + test, `features.ts`                 | Preview deploy                   | Test CRUD, test phân quyền |
-| 12/10 – 18/10 | F5         | Study queue, `POST /reviews`, danh sách đến hạn | Tích hợp SM-2, `import-duolingo.ts`            | Deploy production + domain       | Test API học               |
-| 19/10 – 25/10 | F6         | Cache, quota, log AI                            | 3 endpoint AI + prompt, chấm độ khó            | Secrets LLM, theo dõi chi phí    | Test với LLM mock          |
-| 26/10 – 01/11 | F7         | Scheduler, load weights, cron                   | `hlr.ts`, `train-hlr.ts`                       | GH Actions retrain               | Unit test HLR              |
-| 02/11 – 08/11 | F8, F9     | API stats                                       | `evaluate.ts`, `ab-report.ts`                  | —                                | Đối chiếu số liệu          |
-| 09/11 – 15/11 | F10        | Tối ưu query                                    | Chạy đánh giá cuối, xuất số liệu               | Deploy cuối                      | Test tổng thể, bảo mật     |
+| Tuần          | Chức năng  | Backend                                                             | AI/ML                                          | DevOps                           | QA                              |
+| ------------- | ---------- | ------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------- | ------------------------------- |
+| 26/09 – 04/10 | F0, F1, F2 | Scaffold, schema, auth, hồ sơ                                       | Review schema; prototype `llm-client` + prompt | Neon, Hyperdrive, Workers, CI/CD | Test auth                       |
+| 05/10 – 11/10 | F3, F4     | Deck, Card, import CSV                                              | `sm2.ts` + test, `features.ts`                 | Preview deploy                   | Test CRUD, test phân quyền      |
+| 12/10 – 18/10 | F5         | Study queue, `POST /reviews`, danh sách đến hạn, **tiến độ cơ bản** | Tích hợp SM-2, `import-duolingo.ts`            | Deploy production + domain       | Test API học, số liệu tiến độ   |
+| 19/10 – 25/10 | F6         | Cache, quota, log AI                                                | 3 endpoint AI + prompt, chấm độ khó            | Secrets LLM, theo dõi chi phí    | Test với LLM mock               |
+| 26/10 – 01/11 | F7, F11    | Scheduler, load weights, cron; **API trắc nghiệm**                  | `hlr.ts`, `train-hlr.ts`                       | GH Actions retrain               | Unit test HLR, test trắc nghiệm |
+| 02/11 – 08/11 | F8, F9     | API biểu đồ thống kê                                                | `evaluate.ts`, `ab-report.ts`                  | —                                | Đối chiếu số liệu               |
+| 09/11 – 15/11 | F10        | Tối ưu query                                                        | Chạy đánh giá cuối, xuất số liệu               | Deploy cuối                      | Test tổng thể, bảo mật          |
 
 ## Rủi ro
 
