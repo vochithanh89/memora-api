@@ -50,6 +50,13 @@
       "when": 1790493423222,
       "tag": "0006_learner_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790515440786,
+      "tag": "0007_due_at_local_midnight",
+      "breakpoints": true
     }
   ]
 }

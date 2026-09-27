@@ -131,9 +131,10 @@ export type ReviewInput = {
 export async function submitReview(db: Db, userId: string, input: ReviewInput) {
   if (!isUuid(input.cardId)) throw notFound('Card')
   const [owned] = await db
-    .select({ id: cards.id })
+    .select({ id: cards.id, timezone: users.timezone })
     .from(cards)
     .innerJoin(decks, eq(decks.id, cards.deckId))
+    .innerJoin(users, eq(users.id, decks.userId))
     .where(and(eq(cards.id, input.cardId), eq(decks.userId, userId)))
   if (!owned) throw notFound('Card')
 
@@ -149,7 +150,7 @@ export async function submitReview(db: Db, userId: string, input: ReviewInput) {
       prev ?? INITIAL_SM2_STATE,
       gradeFromReview(input.recalled, input.responseMs),
     )
-    const dueAt = dueDate(next, now)
+    const dueAt = dueDate(next, now, owned.timezone)
 
     const [log] = await tx
       .insert(reviewLogs)

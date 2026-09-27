@@ -1,6 +1,8 @@
 // SM-2 (SuperMemo 2, Wozniak 1990) — thuật toán lập lịch nền tảng / baseline.
 // TypeScript thuần: không import Hono, Drizzle hay API của Workers (dùng lại được trong script Node).
 
+import { startOfLocalDay } from './time'
+
 export type Sm2State = {
   easeFactor: number
   intervalDays: number
@@ -43,11 +45,13 @@ export function nextSm2(state: Sm2State, grade: number): Sm2State {
   return { easeFactor, intervalDays, repetitions }
 }
 
-/** Thời điểm đến hạn ôn tiếp theo. */
-export function dueDate(state: Sm2State, reviewedAt: Date): Date {
-  const ms =
-    state.intervalDays > 0
-      ? state.intervalDays * 24 * 60 * 60 * 1000
-      : RELEARN_DELAY_MINUTES * 60 * 1000
-  return new Date(reviewedAt.getTime() + ms)
+/**
+ * Thời điểm đến hạn ôn tiếp theo.
+ * - Ôn theo ngày (`intervalDays` ≥ 1): đến hạn từ 0 giờ sáng của ngày đó theo múi giờ người học,
+ *   để sáng hôm sau mở app là thấy thẻ, không phải đợi đúng giờ đã học hôm trước.
+ * - Học lại trong ngày (chưa nhớ): đúng `RELEARN_DELAY_MINUTES` phút sau.
+ */
+export function dueDate(state: Sm2State, reviewedAt: Date, timeZone: string): Date {
+  if (state.intervalDays > 0) return startOfLocalDay(reviewedAt, timeZone, state.intervalDays)
+  return new Date(reviewedAt.getTime() + RELEARN_DELAY_MINUTES * 60 * 1000)
 }

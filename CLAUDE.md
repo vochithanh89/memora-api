@@ -10,7 +10,7 @@ Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · 
 - [docs/features.md](docs/features.md) — chức năng F0–F13, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
 - [docs/deploy.md](docs/deploy.md) — CI/CD, thiết lập Hyperdrive / secrets, phát hành production.
 
-Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó.
+Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó. Làm xong một chức năng (code, test, cập nhật tài liệu) thì thêm ✅ vào tiêu đề mục đó trong `docs/features.md` của **cả hai** repo.
 
 ## Lệnh
 
@@ -100,6 +100,7 @@ Chạy local:
   - Ghi `review_logs` và `study_progress` trong **một transaction**, khóa dòng `study_progress` bằng `FOR UPDATE`.
   - Ghi đủ các cột feature (`delta_days`, `response_ms`, `algorithm`, `predicted_p`, `model_version`, `source`). Thiếu thì không bổ sung lại được.
   - `delta_days = null` nghĩa là lần ôn đầu tiên của thẻ; giới hạn "thẻ mới mỗi ngày" đếm dựa vào điều này.
+  - `due_at` tính bằng `dueDate(state, now, user.timezone)`: ôn theo ngày thì đến hạn từ 0 giờ sáng địa phương, chưa nhớ thì 10 phút sau. Truy vấn "đến hạn" luôn là `due_at <= now()`; không tự so sánh theo ngày ở chỗ khác.
 - **LLM:**
   - Gọi qua `src/ai/llm-client.ts`.
   - Luôn tra `ai_cache` và kiểm tra quota trước khi gọi.

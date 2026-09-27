@@ -8,6 +8,9 @@ import {
   nextSm2,
   RELEARN_DELAY_MINUTES,
 } from '../src/srs/sm2'
+import { startOfLocalDay } from '../src/srs/time'
+
+const TZ = 'Asia/Ho_Chi_Minh'
 
 describe('gradeFromReview', () => {
   it.each([
@@ -48,12 +51,45 @@ describe('nextSm2', () => {
   })
 
   it('schedules forgotten cards again within the same session', () => {
-    const now = new Date('2026-10-01T00:00:00Z')
+    const now = new Date('2026-10-01T13:00:00Z')
     const forgotten = nextSm2(INITIAL_SM2_STATE, 1)
-    expect(dueDate(forgotten, now).getTime() - now.getTime()).toBe(RELEARN_DELAY_MINUTES * 60_000)
-    expect(dueDate({ ...forgotten, intervalDays: 6 }, now).toISOString()).toBe(
-      '2026-10-07T00:00:00.000Z',
+    expect(dueDate(forgotten, now, TZ).getTime() - now.getTime()).toBe(
+      RELEARN_DELAY_MINUTES * 60_000,
     )
+  })
+
+  it('makes day-based reviews due from local midnight, not the exact time of day', () => {
+    // 20:00 ngày 1/10 giờ Việt Nam (UTC+7)
+    const evening = new Date('2026-10-01T13:00:00Z')
+    const state = { ...INITIAL_SM2_STATE, intervalDays: 1 }
+    // → 00:00 ngày 2/10 giờ Việt Nam = 17:00 ngày 1/10 UTC
+    expect(dueDate(state, evening, TZ).toISOString()).toBe('2026-10-01T17:00:00.000Z')
+    expect(dueDate({ ...state, intervalDays: 6 }, evening, TZ).toISOString()).toBe(
+      '2026-10-06T17:00:00.000Z',
+    )
+    // 00:30 ngày 2/10 giờ Việt Nam vẫn là "ngày 2/10": 1 ngày sau → 00:00 ngày 3/10
+    const earlyMorning = new Date('2026-10-01T17:30:00Z')
+    expect(dueDate(state, earlyMorning, TZ).toISOString()).toBe('2026-10-02T17:00:00.000Z')
+  })
+})
+
+describe('startOfLocalDay', () => {
+  it('handles daylight saving time changes', () => {
+    // New York đổi giờ ngày 1/11/2026: 00:00 ngày 2/11 là UTC-5 (trước đó UTC-4)
+    const beforeChange = new Date('2026-10-31T16:00:00Z') // 12:00 ngày 31/10, UTC-4
+    expect(startOfLocalDay(beforeChange, 'America/New_York').toISOString()).toBe(
+      '2026-10-31T04:00:00.000Z',
+    )
+    expect(startOfLocalDay(beforeChange, 'America/New_York', 2).toISOString()).toBe(
+      '2026-11-02T05:00:00.000Z',
+    )
+  })
+
+  it('works for UTC and positive offsets', () => {
+    const date = new Date('2026-10-01T23:30:00Z')
+    expect(startOfLocalDay(date, 'UTC', 1).toISOString()).toBe('2026-10-02T00:00:00.000Z')
+    // 23:30 UTC = 08:30 ngày 2/10 ở Tokyo (UTC+9) → 00:00 ngày 2/10 Tokyo = 15:00 ngày 1/10 UTC
+    expect(startOfLocalDay(date, 'Asia/Tokyo').toISOString()).toBe('2026-10-01T15:00:00.000Z')
   })
 })
 

@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { reviewLogs, studyProgress } from '../src/db/schema'
+import { startOfLocalDay } from '../src/srs/time'
 import { addCards, createDeck, registerClient, review, testDb, type TestClient } from './helpers'
 
 type StudyResponse = {
@@ -81,9 +82,10 @@ describe('POST /v1/reviews', () => {
       progress: { status: string; intervalDays: number; dueAt: string }
     }
     expect(body.progress).toMatchObject({ status: 'mastered', intervalDays: 1 })
-    const hoursUntilDue = (Date.parse(body.progress.dueAt) - Date.now()) / 3_600_000
-    expect(hoursUntilDue).toBeGreaterThan(23)
-    expect(hoursUntilDue).toBeLessThan(25)
+    // Ôn theo ngày: đến hạn từ 0 giờ sáng mai theo múi giờ của user (mặc định Asia/Ho_Chi_Minh)
+    expect(body.progress.dueAt).toBe(
+      startOfLocalDay(new Date(), 'Asia/Ho_Chi_Minh', 1).toISOString(),
+    )
 
     // Đã ôn và chưa đến hạn → không còn trong hàng đợi
     const queue = await getJson<StudyResponse>(client, `/v1/decks/${deck.id}/study`)

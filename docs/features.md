@@ -3,6 +3,8 @@
 Các chức năng F0–F13 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
+**Trạng thái:** tiêu đề có ✅ là chức năng đã làm xong (code, test, tài liệu). Chưa có ✅ là chưa làm hoặc đang làm dở.
+
 ## Thứ tự và phụ thuộc
 
 ```
@@ -30,7 +32,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 
 ---
 
-## F0 — Nền tảng
+## F0 — Nền tảng ✅
 
 - **Hạ tầng:**
   - Chỉ một môi trường production, không có staging: Worker `api` (https://api.memora-2ba.workers.dev), một Hyperdrive.
@@ -38,7 +40,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 - **DB:**
   - Drizzle schema cho **toàn bộ** bảng, kể cả các bảng AI và model.
   - Migration đầu tiên.
-  - `scripts/seed.ts`: 1 user demo, 2 deck, ~50 thẻ.
+  - `scripts/seed.ts`: thư viện bộ từ mẫu, 1 user demo (đã làm khảo sát), 2 deck, 20 thẻ.
 - **API:**
   - Scaffold Hono.
   - Middleware `db` tạo client cho mỗi request.
@@ -51,7 +53,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 
 **Hoàn thành khi:** `/v1/health` trên production trả về ok và query được DB.
 
-## F1 — Xác thực
+## F1 — Xác thực ✅
 
 - **Endpoint:** `register`, `login`, `logout`, `refresh`, `GET /me`.
 - **Mật khẩu:** hash bằng PBKDF2-SHA256 qua `crypto.subtle`, 100k vòng lặp, so sánh constant-time.
@@ -64,12 +66,12 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 - **Nhóm A/B:** lúc đăng ký gán `ab_group = hash(user.id) % 2`. Giá trị này không đổi về sau.
 - **Test:** trùng email, sai mật khẩu, token hết hạn, refresh token bị dùng lại, route cần đăng nhập trả 401.
 
-## F2 — Hồ sơ cá nhân
+## F2 — Hồ sơ cá nhân ✅
 
 - `PATCH /me` sửa được `name`, `timezone`, `level`, `daily_new_limit`.
 - `POST /me/password` bắt buộc nhập mật khẩu cũ, sau khi đổi thì thu hồi các refresh token khác.
 
-## F3 — Deck
+## F3 — Deck ✅
 
 - **DB:**
   - Index `(user_id, updated_at)`.
@@ -81,7 +83,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Xóa deck thì cascade sang card, progress và log.
 - **Test:** user A không đọc / sửa / xóa được deck của user B; phân trang đúng; search có dấu tiếng Việt.
 
-## F4 — Card
+## F4 — Card ✅
 
 - **DB:** thêm `word_normalized` (trim + lowercase) và `unique(deck_id, word_normalized)`.
 - **API:**
@@ -91,7 +93,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Cập nhật `card_count` sau mỗi thay đổi.
 - **Test:** trùng từ khác hoa thường, CSV sai cột, dấu phẩy nằm trong dấu ngoặc kép, file quá lớn.
 
-## F5 — Chế độ học + SM-2 + Review today
+## F5 — Chế độ học + SM-2 + Review today ✅
 
 - **`srs/sm2.ts`:** hàm thuần `next(state, grade)`. Quy đổi grade như sau:
 
@@ -106,7 +108,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 - **`POST /reviews` chạy trong 1 transaction:**
   - Insert vào `review_logs`, ghi đủ `delta_days`, `algorithm`, `predicted_p`, `response_ms`, `model_version`. **Đây là dữ liệu train cho F7, sau này không bổ sung lại được.**
   - Upsert `study_progress`.
-  - Tính `due_at`.
+  - Tính `due_at`: chưa nhớ → 10 phút sau; ôn theo ngày → 0 giờ sáng (múi giờ của user) của ngày đến hạn, không theo đúng giờ phút đã học. Migration `0007` làm tròn các `due_at` cũ theo cách này.
 - **Thêm endpoint:** `GET /reviews/due` và `GET /reviews/due/count`.
 - **Chống ghi trùng:** client gửi kèm `clientReviewId`, API bỏ qua request trùng id (trường hợp double click).
 - **Tiến độ cơ bản (bắt buộc theo đề tài):**

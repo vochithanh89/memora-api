@@ -64,7 +64,7 @@ memora-api/
 | `ai_cache`           | input_hash (PK), type, response jsonb, created_at                                                                                                                                       |                                                                                                               |
 | `model_weights`      | id, version, weights jsonb, metrics jsonb (auc, mae), trained_at, is_active                                                                                                             | partial unique(is_active) where is_active                                                                     |
 
-Ghi chú: `due_at` được tính và ghi **ngay khi user ôn thẻ**, nên danh sách đến hạn chỉ là `WHERE user_id = $1 AND due_at <= now()`. Không cần job tính lại mỗi ngày cho mọi thẻ; cron chỉ cần khi đổi version model (tính lại `due_at`) và để chốt thống kê streak.
+Ghi chú: `due_at` được tính và ghi **ngay khi user ôn thẻ**, nên danh sách đến hạn chỉ là `WHERE user_id = $1 AND due_at <= now()`. Thẻ ôn theo ngày (`interval_days ≥ 1`) có `due_at` là **0 giờ sáng** theo múi giờ của user (`startOfLocalDay()` trong `src/srs/time.ts`), nên sáng hôm sau là thấy thẻ; thẻ chưa nhớ hẹn đúng 10 phút sau. Đổi múi giờ sau này thì các `due_at` đã lên lịch giữ nguyên (lệch tối đa vài giờ). Không cần job tính lại mỗi ngày cho mọi thẻ; cron chỉ cần khi đổi version model (tính lại `due_at`) và để chốt thống kê streak.
 
 ## 4. Danh sách endpoint
 
