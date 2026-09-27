@@ -43,6 +43,13 @@
       "when": 1790489175058,
       "tag": "0005_library",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790493423222,
+      "tag": "0006_learner_profiles",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Memora API — Lộ trình chức năng
 
-Các chức năng F0–F12 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
+Các chức năng F0–F13 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
 ## Thứ tự và phụ thuộc
@@ -212,6 +212,17 @@ Giúp người học bắt đầu ngay mà không phải tự nhập từ.
   - `POST /library/:id/add` tạo deck riêng cho user.
   - Nhờ vậy phân quyền, tiến độ, lịch ôn và việc sửa / xóa thẻ dùng lại nguyên cơ chế deck hiện có. Sửa bản sao không ảnh hưởng thư viện hay người khác.
 - **Test:** dữ liệu hợp lệ và đủ 6 trình độ; lọc theo trình độ / tìm kiếm; sao chép giữ đúng thứ tự thẻ; thêm lần hai không tạo bản trùng; các bản sao độc lập với nhau.
+
+## F13 — Khảo sát ban đầu (onboarding) ✅
+
+Sau khi đăng ký (và xác thực email) hoặc đăng nhập Google lần đầu, người học trả lời 4 câu: trình độ hiện tại, mục đích học + trình độ muốn đạt, chủ đề quan tâm, thời gian học mỗi ngày.
+
+- **Bảng `learner_profiles`** (1 dòng / user): lưu nguyên câu trả lời kèm `completed_at` / `skipped_at`. Là dữ liệu đầu vào cho gợi ý bây giờ và cho các chức năng sau (cá nhân hóa, feature cho mô hình, phân tích người dùng thử).
+- **Mã cố định** trong `src/lib/schemas.ts`: `LEARNING_GOALS`, `INTERESTS`, `DAILY_MINUTES`. Chỉ thêm mã mới, không đổi tên (dữ liệu cũ tham chiếu tới).
+- **Áp vào tài khoản:** `users.level` = trình độ vừa chọn, `daily_new_limit` = số phút (5/10/20/30 → 5/10/20/30 từ mới).
+- **`needsOnboarding`** trong `publicUserColumns`: chưa có dòng `learner_profiles`. User cũ trước khi có tính năng này cũng được hỏi một lần. Bỏ qua thì tạo dòng chỉ có `skipped_at`.
+- **Gợi ý `GET /library/recommended`:** mỗi bộ thư viện gắn `interests` (trong `data/library/*.ts`). Điểm = độ lệch trình độ (đúng 0, cao hơn 1 bậc 1, thấp hơn 1 bậc 2…) trừ đi điểm thưởng khi trùng chủ đề; mục tiêu cũng suy ra chủ đề (vd `travel` → `travel`, `food`). Bỏ các bộ user đã thêm.
+- **Test:** lưu / ghi đè / validate / bỏ qua, gợi ý đúng thứ tự và bỏ bộ đã thêm.
 
 ## F10 — Hoàn thiện
 

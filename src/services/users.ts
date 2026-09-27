@@ -18,6 +18,10 @@ export const publicUserColumns = {
     select 1 from oauth_accounts
     where oauth_accounts.user_id = "users"."id" and oauth_accounts.provider = 'google'
   )`.as('google_linked'),
+  // true: chưa làm (cũng chưa bỏ qua) khảo sát ban đầu → frontend chuyển tới /onboarding
+  needsOnboarding: sql<boolean>`not exists (
+    select 1 from learner_profiles where learner_profiles.user_id = "users"."id"
+  )`.as('needs_onboarding'),
   createdAt: users.createdAt,
 }
 
@@ -30,6 +34,7 @@ export type PublicUser = {
   dailyNewLimit: number
   hasPassword: boolean
   googleLinked: boolean
+  needsOnboarding: boolean
   createdAt: Date
 }
 

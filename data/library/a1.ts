@@ -7,6 +7,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Thành viên trong gia đình và các từ mô tả người cơ bản nhất.',
     level: 'A1',
     topic: 'Gia đình',
+    interests: ['relationships', 'daily_life'],
     cards: [
       ['family', 'noun', '/ˈfæməli/', 'gia đình', 'I live with my family.'],
       ['mother', 'noun', '/ˈmʌðər/', 'mẹ', 'My mother cooks dinner every evening.'],
@@ -41,6 +42,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Món ăn, thức uống và các bữa ăn trong ngày.',
     level: 'A1',
     topic: 'Ăn uống',
+    interests: ['food', 'daily_life'],
     cards: [
       ['water', 'noun', '/ˈwɔːtər/', 'nước', 'Can I have a glass of water?'],
       ['bread', 'noun', '/bred/', 'bánh mì', 'We eat bread for breakfast.'],
@@ -75,6 +77,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Những việc làm quen thuộc từ sáng đến tối và trạng từ tần suất.',
     level: 'A1',
     topic: 'Sinh hoạt',
+    interests: ['daily_life'],
     cards: [
       ['wake up', 'phrasal verb', '/weɪk ʌp/', 'thức dậy', 'I wake up at six every day.'],
       ['get up', 'phrasal verb', '/ɡet ʌp/', 'ra khỏi giường', 'She gets up early on weekdays.'],
@@ -109,6 +112,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Số đếm, các ngày trong tuần, tháng và những từ chỉ thời gian thường gặp.',
     level: 'A1',
     topic: 'Thời gian',
+    interests: ['daily_life'],
     cards: [
       ['one', 'number', '/wʌn/', 'một, số một', 'I have one sister.'],
       ['two', 'number', '/tuː/', 'hai, số hai', 'We have two cats at home.'],
@@ -143,6 +147,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Các màu cơ bản và tên những món quần áo mặc hằng ngày.',
     level: 'A1',
     topic: 'Quần áo',
+    interests: ['daily_life'],
     cards: [
       ['color', 'noun', '/ˈkʌlər/', 'màu sắc', 'What color is your bag?'],
       ['red', 'adjective', '/red/', 'màu đỏ', 'She is wearing a red dress.'],
@@ -177,6 +182,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Những con vật quen thuộc và các từ cơ bản về thiên nhiên quanh ta.',
     level: 'A1',
     topic: 'Thiên nhiên',
+    interests: ['nature'],
     cards: [
       ['dog', 'noun', '/dɔːɡ/', 'con chó', 'Our dog likes to run in the park.'],
       ['cat', 'noun', '/kæt/', 'con mèo', 'The cat is sleeping on the sofa.'],
@@ -211,6 +217,7 @@ export const a1: LibraryDeckData[] = [
     description: 'Đồ dùng trong lớp, các môn học và những động từ quen thuộc ở trường.',
     level: 'A1',
     topic: 'Trường học',
+    interests: ['education'],
     cards: [
       ['teacher', 'noun', '/ˈtiːtʃər/', 'giáo viên', 'Our teacher is very kind.'],
       ['student', 'noun', '/ˈstuːdənt/', 'học sinh, sinh viên', 'He is a student at this school.'],

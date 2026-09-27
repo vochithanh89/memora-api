@@ -7,6 +7,7 @@ export const c2: LibraryDeckData[] = [
     description: 'Từ ngữ trang trọng dùng trong bài luận, báo cáo và văn bản học thuật.',
     level: 'C2',
     topic: 'Học thuật',
+    interests: ['education'],
     cards: [
       [
         'ubiquitous',
@@ -156,6 +157,7 @@ export const c2: LibraryDeckData[] = [
     description: 'Thành ngữ người bản xứ hay dùng — giúp bài nói và bài viết tự nhiên hơn.',
     level: 'C2',
     topic: 'Thành ngữ',
+    interests: ['idioms'],
     cards: [
       [
         'a blessing in disguise',
@@ -306,6 +308,7 @@ export const c2: LibraryDeckData[] = [
       'Tính từ tinh tế, giàu tính văn chương giúp miêu tả con người và sự việc thật chính xác.',
     level: 'C2',
     topic: 'Miêu tả',
+    interests: ['culture_entertainment', 'education'],
     cards: [
       [
         'sardonic',
@@ -491,6 +494,7 @@ export const c2: LibraryDeckData[] = [
       'Thành ngữ hay gặp nơi công sở và trong kinh doanh — giúp giao tiếp công việc tự nhiên, sắc sảo hơn.',
     level: 'C2',
     topic: 'Thành ngữ',
+    interests: ['idioms', 'work_business'],
     cards: [
       [
         'back to the drawing board',
@@ -675,6 +679,7 @@ export const c2: LibraryDeckData[] = [
     description: 'Động từ trang trọng thường gặp trong văn bản học thuật, pháp lý và hành chính.',
     level: 'C2',
     topic: 'Văn phong trang trọng',
+    interests: ['education', 'work_business'],
     cards: [
       [
         'ameliorate',

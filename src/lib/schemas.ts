@@ -20,6 +20,43 @@ export const timezoneSchema = z.string().refine((tz) => {
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
 export const levelSchema = z.enum(LEVELS)
+export type Level = (typeof LEVELS)[number]
+
+// --- Khảo sát ban đầu (learner profile) ---
+// Mã ổn định, lưu vào DB và dùng làm feature sau này: chỉ thêm, không đổi tên. Nhãn tiếng Việt
+// nằm ở frontend (src/lib/onboarding.ts).
+
+/** Mục đích học */
+export const LEARNING_GOALS = [
+  'communication',
+  'work',
+  'exam',
+  'study',
+  'travel',
+  'entertainment',
+] as const
+export type LearningGoal = (typeof LEARNING_GOALS)[number]
+
+/** Chủ đề quan tâm; bộ từ thư viện cũng gắn các mã này (`library_decks.interests`) */
+export const INTERESTS = [
+  'daily_life',
+  'relationships',
+  'food',
+  'travel',
+  'nature',
+  'health',
+  'work_business',
+  'science_tech',
+  'education',
+  'culture_entertainment',
+  'society_environment',
+  'idioms',
+] as const
+export type Interest = (typeof INTERESTS)[number]
+
+/** Số phút học mỗi ngày → số từ mới mỗi ngày (`users.daily_new_limit`) */
+export const DAILY_MINUTES_TO_NEW_LIMIT = { 5: 5, 10: 10, 20: 20, 30: 30 } as const
+export const DAILY_MINUTES = [5, 10, 20, 30] as const
 
 /** Chuỗi tùy chọn: trim, rỗng → null. */
 const optionalText = (max: number) =>

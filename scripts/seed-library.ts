@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { CEFR_LEVELS, LIBRARY_DECKS, type LibraryDeckData } from '../data/library'
 import { createDb, type Db } from '../src/db/client'
 import { libraryCards, libraryDecks } from '../src/db/schema'
-import { cardInputSchema } from '../src/lib/schemas'
+import { cardInputSchema, INTERESTS } from '../src/lib/schemas'
 import { normalizeWord } from '../src/services/cards'
 
 /** Kiểm tra dữ liệu trước khi seed; trả về danh sách lỗi (rỗng = hợp lệ). */
@@ -18,6 +18,10 @@ export function validateLibrary(decks: LibraryDeckData[]): string[] {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(deck.slug)) errors.push(`Invalid slug: ${deck.slug}`)
     if (!CEFR_LEVELS.includes(deck.level)) errors.push(`${deck.slug}: invalid level`)
     if (deck.cards.length === 0) errors.push(`${deck.slug}: no cards`)
+    if (deck.interests.length === 0) errors.push(`${deck.slug}: no interests`)
+    for (const interest of deck.interests) {
+      if (!INTERESTS.includes(interest)) errors.push(`${deck.slug}: unknown interest ${interest}`)
+    }
 
     const words = new Set<string>()
     deck.cards.forEach(([word, partOfSpeech, ipa, meaning, example], i) => {
@@ -46,6 +50,7 @@ export async function seedLibrary(db: Db, decks: LibraryDeckData[] = LIBRARY_DEC
         description: deck.description,
         level: deck.level,
         topic: deck.topic,
+        interests: deck.interests,
         language: 'en',
         cardCount: deck.cards.length,
         sortOrder: index,

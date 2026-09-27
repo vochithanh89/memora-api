@@ -1,7 +1,7 @@
 // Dữ liệu demo cho môi trường local. Chạy lại được nhiều lần (xóa user demo cũ trước khi tạo).
 import { eq } from 'drizzle-orm'
 import { createDb } from '../src/db/client'
-import { cards, decks, users } from '../src/db/schema'
+import { cards, decks, learnerProfiles, users } from '../src/db/schema'
 import { hashPassword } from '../src/lib/password'
 import { seedLibrary } from './seed-library'
 
@@ -98,6 +98,17 @@ try {
       emailVerifiedAt: new Date(),
     })
     .returning()
+
+  // Đã làm khảo sát ban đầu, để đăng nhập xong vào thẳng dashboard (E2E dùng tài khoản này)
+  await db.insert(learnerProfiles).values({
+    userId: user!.id,
+    level: 'B1',
+    targetLevel: 'B2',
+    goals: ['exam', 'work'],
+    interests: ['work_business', 'travel', 'science_tech'],
+    dailyMinutes: 20,
+    completedAt: new Date(),
+  })
 
   const deckSpecs = [
     {

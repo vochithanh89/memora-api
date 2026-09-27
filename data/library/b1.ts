@@ -7,6 +7,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Tìm việc, phỏng vấn, đồng nghiệp và phát triển sự nghiệp.',
     level: 'B1',
     topic: 'Công việc',
+    interests: ['work_business'],
     cards: [
       ['job', 'noun', '/dʒɑːb/', 'công việc', 'She got a new job at a tech company.'],
       ['career', 'noun', '/kəˈrɪr/', 'sự nghiệp', 'He wants a career in medicine.'],
@@ -89,6 +90,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Triệu chứng, đi khám bệnh, thuốc men và lối sống lành mạnh.',
     level: 'B1',
     topic: 'Sức khỏe',
+    interests: ['health'],
     cards: [
       ['healthy', 'adjective', '/ˈhelθi/', 'khỏe mạnh', 'Eating fruit keeps you healthy.'],
       ['disease', 'noun', '/dɪˈziːz/', 'bệnh tật', 'Smoking can cause heart disease.'],
@@ -141,6 +143,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Tính từ miêu tả cảm xúc và tính cách của con người.',
     level: 'B1',
     topic: 'Cảm xúc',
+    interests: ['relationships', 'health'],
     cards: [
       ['angry', 'adjective', '/ˈæŋɡri/', 'tức giận', 'She was angry because he was late.'],
       [
@@ -217,6 +220,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Gia đình, bạn bè, tình cảm và cách trò chuyện, bày tỏ ý kiến.',
     level: 'B1',
     topic: 'Giao tiếp',
+    interests: ['relationships'],
     cards: [
       [
         'relationship',
@@ -383,6 +387,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Phim ảnh, âm nhạc, nghệ thuật, lễ hội và các buổi biểu diễn.',
     level: 'B1',
     topic: 'Văn hóa',
+    interests: ['culture_entertainment'],
     cards: [
       ['audience', 'noun', '/ˈɔːdiəns/', 'khán giả', 'The audience laughed at every joke.'],
       [
@@ -543,6 +548,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Đặt phòng, tham quan, lên kế hoạch chuyến đi và xử lý sự cố khi du lịch.',
     level: 'B1',
     topic: 'Du lịch',
+    interests: ['travel'],
     cards: [
       [
         'accommodation',
@@ -703,6 +709,7 @@ export const b1: LibraryDeckData[] = [
     description: 'Những cụm động từ hay gặp nhất trong giao tiếp hằng ngày.',
     level: 'B1',
     topic: 'Cụm động từ',
+    interests: ['idioms', 'daily_life'],
     cards: [
       ['give up', 'phrasal verb', '/ɡɪv ʌp/', 'từ bỏ', "Don't give up, you're almost there!"],
       [

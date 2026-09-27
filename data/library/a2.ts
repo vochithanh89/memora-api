@@ -7,6 +7,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Đi chợ, mua sắm, thanh toán và quản lý chi tiêu.',
     level: 'A2',
     topic: 'Mua sắm',
+    interests: ['daily_life'],
     cards: [
       ['buy', 'verb', '/baɪ/', 'mua', 'I want to buy a new phone.'],
       ['sell', 'verb', '/sel/', 'bán', 'They sell fresh fruit at the market.'],
@@ -53,6 +54,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Đặt vé, sân bay, khách sạn và di chuyển khi đi du lịch.',
     level: 'A2',
     topic: 'Du lịch',
+    interests: ['travel'],
     cards: [
       ['travel', 'verb', '/ˈtrævəl/', 'đi du lịch', 'I love to travel with my friends.'],
       ['trip', 'noun', '/trɪp/', 'chuyến đi', 'We had a great trip to Da Lat.'],
@@ -99,6 +101,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Các phòng trong nhà, khu phố và những địa điểm trong thành phố.',
     level: 'A2',
     topic: 'Nơi ở',
+    interests: ['daily_life'],
     cards: [
       ['apartment', 'noun', '/əˈpɑːrtmənt/', 'căn hộ', 'They live in a small apartment.'],
       ['kitchen', 'noun', '/ˈkɪtʃən/', 'nhà bếp', 'The kitchen is next to the living room.'],
@@ -157,6 +160,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Mô tả thời tiết, nhiệt độ và bốn mùa trong năm.',
     level: 'A2',
     topic: 'Thời tiết',
+    interests: ['nature', 'daily_life'],
     cards: [
       ['weather', 'noun', '/ˈweðər/', 'thời tiết', 'What is the weather like today?'],
       ['season', 'noun', '/ˈsiːzən/', 'mùa', 'Summer is my favorite season.'],
@@ -197,6 +201,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Các môn thể thao, sở thích và hoạt động trong thời gian rảnh.',
     level: 'A2',
     topic: 'Giải trí',
+    interests: ['culture_entertainment', 'daily_life'],
     cards: [
       ['hobby', 'noun', '/ˈhɑːbi/', 'sở thích', 'My hobby is taking photos.'],
       ['free time', 'noun', '/ˌfriː ˈtaɪm/', 'thời gian rảnh', 'What do you do in your free time?'],
@@ -237,6 +242,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Gọi món ở nhà hàng, dụng cụ nhà bếp, cách nấu và mùi vị.',
     level: 'A2',
     topic: 'Ăn uống',
+    interests: ['food'],
     cards: [
       ['menu', 'noun', '/ˈmenjuː/', 'thực đơn', 'Can I see the menu, please?'],
       [
@@ -283,6 +289,7 @@ export const a2: LibraryDeckData[] = [
     description: 'Những động từ hay gặp nhất khi nói về việc hằng ngày.',
     level: 'A2',
     topic: 'Ngữ pháp',
+    interests: ['daily_life'],
     cards: [
       ['borrow', 'verb', '/ˈbɑːroʊ/', 'mượn, vay', 'Can I borrow your pen?'],
       ['lend', 'verb', '/lend/', 'cho mượn, cho vay', 'She lent me her notes.'],

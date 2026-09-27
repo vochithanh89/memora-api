@@ -7,6 +7,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Biến đổi khí hậu, ô nhiễm, bảo tồn — chủ đề quen thuộc của IELTS.',
     level: 'B2',
     topic: 'Môi trường',
+    interests: ['society_environment', 'nature'],
     cards: [
       [
         'pollution',
@@ -167,6 +168,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Thiết bị, internet, mạng xã hội và báo chí.',
     level: 'B2',
     topic: 'Công nghệ',
+    interests: ['science_tech'],
     cards: [
       ['device', 'noun', '/dɪˈvaɪs/', 'thiết bị', 'You can use the app on any device.'],
       ['software', 'noun', '/ˈsɔːftwer/', 'phần mềm', 'The company develops accounting software.'],
@@ -279,6 +281,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Trường lớp, bằng cấp, học bổng và phương pháp học.',
     level: 'B2',
     topic: 'Giáo dục',
+    interests: ['education'],
     cards: [
       [
         'curriculum',
@@ -409,6 +412,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Thí nghiệm, giả thuyết, dữ liệu và cách công bố một nghiên cứu.',
     level: 'B2',
     topic: 'Khoa học',
+    interests: ['science_tech', 'education'],
     cards: [
       [
         'hypothesis',
@@ -581,6 +585,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Các loại tội phạm, điều tra, tòa án và hình phạt.',
     level: 'B2',
     topic: 'Pháp luật',
+    interests: ['society_environment'],
     cards: [
       [
         'crime',
@@ -723,6 +728,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Chẩn đoán, điều trị, thuốc men và dịch bệnh.',
     level: 'B2',
     topic: 'Y tế',
+    interests: ['health'],
     cards: [
       [
         'diagnosis',
@@ -901,6 +907,7 @@ export const b2: LibraryDeckData[] = [
     description: 'Cảm xúc, thói quen, tính cách và cách con người phản ứng.',
     level: 'B2',
     topic: 'Tâm lý',
+    interests: ['health', 'relationships'],
     cards: [
       [
         'habit',

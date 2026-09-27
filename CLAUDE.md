@@ -7,7 +7,7 @@ Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · 
 ## Tài liệu
 
 - [docs/architecture.md](docs/architecture.md) — quyết định kỹ thuật, cấu trúc thư mục, schema DB, danh sách endpoint.
-- [docs/features.md](docs/features.md) — chức năng F0–F12, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
+- [docs/features.md](docs/features.md) — chức năng F0–F13, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
 - [docs/deploy.md](docs/deploy.md) — CI/CD, thiết lập Hyperdrive / secrets, phát hành production.
 
 Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó.
@@ -90,6 +90,9 @@ Chạy local:
   - Dữ liệu nằm trong `data/library/*.ts`, không sửa trực tiếp trong DB. Sửa xong chạy `npm run db:check-library` (kiểm tra bằng `validateLibrary()`) rồi `npm run db:seed:library`.
   - `slug` là khóa ổn định: đổi slug nghĩa là xóa bộ cũ và tạo bộ mới.
   - "Thêm" là **sao chép** thành deck riêng (`decks.source_library_deck_id`). Không để user học trực tiếp trên `library_cards`.
+- **Khảo sát ban đầu (F13):**
+  - Kết quả lưu ở `learner_profiles`; `needsOnboarding` (trong `publicUserColumns`) = chưa có dòng nào.
+  - Mã mục tiêu / chủ đề / số phút nằm ở `src/lib/schemas.ts`: chỉ thêm, không đổi tên. Thêm mã thì cập nhật nhãn ở frontend (`src/lib/onboarding.ts`), và gắn chủ đề mới cho bộ thư viện phù hợp (`interests` trong `data/library`).
 - **Tiến độ:**
   - Trạng thái của thẻ lấy từ `study_progress`: chưa có dòng → `new`; `streak = 0` → `learning` (chưa nhớ); `streak ≥ 1` → `mastered` (đã nhớ). Dùng `cardStatus()`.
   - Mọi số liệu tổng hợp tính bằng SQL aggregate, không tính trong JS.

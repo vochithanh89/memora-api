@@ -2,10 +2,24 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../env'
 import { getRefreshToken } from '../lib/cookies'
-import { levelSchema, nameSchema, passwordSchema, timezoneSchema } from '../lib/schemas'
+import {
+  DAILY_MINUTES,
+  INTERESTS,
+  LEARNING_GOALS,
+  LEVELS,
+  levelSchema,
+  nameSchema,
+  passwordSchema,
+  timezoneSchema,
+} from '../lib/schemas'
 import { validate } from '../lib/validate'
 import { requireAuth, unauthorized } from '../middlewares/auth'
 import { changePassword } from '../services/auth'
+import {
+  getLearnerProfile,
+  saveLearnerProfile,
+  skipLearnerProfile,
+} from '../services/learner-profile'
 import { getUserById, updateProfile } from '../services/users'
 
 const profilePatch = z
@@ -24,6 +38,27 @@ const passwordBody = z.object({
   newPassword: passwordSchema,
 })
 
+/** Danh sách mã không trùng, ít nhất 1 phần tử */
+const codeList = <T extends readonly [string, ...string[]]>(codes: T) =>
+  z
+    .array(z.enum(codes))
+    .min(1, 'Choose at least one')
+    .max(codes.length)
+    .refine((list) => new Set(list).size === list.length, 'Duplicate values')
+
+const learnerProfileBody = z
+  .object({
+    level: levelSchema,
+    targetLevel: levelSchema,
+    goals: codeList(LEARNING_GOALS),
+    interests: codeList(INTERESTS),
+    dailyMinutes: z.literal(DAILY_MINUTES),
+  })
+  .refine((body) => LEVELS.indexOf(body.targetLevel) >= LEVELS.indexOf(body.level), {
+    message: 'Target level must not be below the current level',
+    path: ['targetLevel'],
+  })
+
 export const meRoutes = new Hono<AppEnv>()
   .use(requireAuth)
   .get('/', async (c) => {
@@ -36,6 +71,16 @@ export const meRoutes = new Hono<AppEnv>()
     const user = await updateProfile(c.var.db, c.var.userId, c.req.valid('json'))
     if (!user) throw unauthorized()
     return c.json({ user })
+  })
+  .get('/learning-profile', async (c) => {
+    return c.json({ profile: await getLearnerProfile(c.var.db, c.var.userId) })
+  })
+  .put('/learning-profile', validate('json', learnerProfileBody), async (c) => {
+    return c.json(await saveLearnerProfile(c.var.db, c.var.userId, c.req.valid('json')))
+  })
+  .post('/learning-profile/skip', async (c) => {
+    await skipLearnerProfile(c.var.db, c.var.userId)
+    return c.body(null, 204)
   })
   .post('/password', validate('json', passwordBody), async (c) => {
     await changePassword(c.var.db, c.var.userId, {

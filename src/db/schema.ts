@@ -49,6 +49,32 @@ export const users = pgTable('users', {
   ...timestamps,
 })
 
+/**
+ * Khảo sát ban đầu sau khi đăng ký / đăng nhập Google lần đầu. Chưa có dòng → cần khảo sát.
+ * Bỏ qua → dòng chỉ có `skipped_at`. Các cột là dữ liệu cho gợi ý và mô hình sau này.
+ */
+export const learnerProfiles = pgTable('learner_profiles', {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  // Trình độ tự đánh giá lúc làm khảo sát (users.level có thể đổi về sau)
+  level: text(),
+  targetLevel: text(),
+  // Mã trong LEARNING_GOALS / INTERESTS (src/lib/schemas.ts)
+  goals: text()
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  interests: text()
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  dailyMinutes: smallint(),
+  completedAt: timestamp({ withTimezone: true }),
+  skippedAt: timestamp({ withTimezone: true }),
+  ...timestamps,
+})
+
 export const refreshTokens = pgTable(
   'refresh_tokens',
   {
@@ -112,6 +138,11 @@ export const libraryDecks = pgTable(
     // Trình độ CEFR: A1 … C2
     level: text().notNull(),
     topic: text().notNull(),
+    // Mã chủ đề quan tâm (INTERESTS trong src/lib/schemas.ts), dùng để gợi ý theo khảo sát
+    interests: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     language: text().notNull().default('en'),
     cardCount: integer().notNull().default(0),
     sortOrder: integer().notNull().default(0),

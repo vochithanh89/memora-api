@@ -7,6 +7,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Thuật ngữ kinh tế, tài chính và kinh doanh thường gặp trên báo chí.',
     level: 'C1',
     topic: 'Kinh tế',
+    interests: ['work_business'],
     cards: [
       ['inflation', 'noun', '/ɪnˈfleɪʃən/', 'lạm phát', 'Inflation reduces the value of savings.'],
       [
@@ -137,6 +138,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Các vấn đề xã hội, chính sách và đời sống công dân.',
     level: 'C1',
     topic: 'Xã hội',
+    interests: ['society_environment'],
     cards: [
       [
         'government',
@@ -291,6 +293,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Từ vựng để tranh luận, lập luận chặt chẽ và thuyết phục người nghe.',
     level: 'C1',
     topic: 'Lập luận',
+    interests: ['education', 'work_business'],
     cards: [
       [
         'assert',
@@ -469,6 +472,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Từ vựng về quản lý, lãnh đạo đội nhóm và vận hành tổ chức.',
     level: 'C1',
     topic: 'Lãnh đạo',
+    interests: ['work_business'],
     cards: [
       [
         'delegate',
@@ -653,6 +657,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Từ vựng về nghiên cứu khoa học, công nghệ mới và đổi mới sáng tạo.',
     level: 'C1',
     topic: 'Đổi mới',
+    interests: ['science_tech'],
     cards: [
       [
         'iteration',
@@ -837,6 +842,7 @@ export const c1: LibraryDeckData[] = [
     description: 'Từ và cụm từ nối giúp bài viết học thuật mạch lạc, chặt chẽ.',
     level: 'C1',
     topic: 'Viết học thuật',
+    interests: ['education'],
     cards: [
       [
         'nevertheless',
