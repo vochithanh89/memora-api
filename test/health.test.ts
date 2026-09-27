@@ -8,6 +8,21 @@ describe('GET /v1/health', () => {
     expect(await res.json()).toEqual({ status: 'ok', env: 'test' })
   })
 
+  it('reports missing runtime config by name only', async () => {
+    const { healthRoutes } = await import('../src/routes/health')
+    const res = await healthRoutes.request(
+      '/',
+      {},
+      { APP_ENV: 'production', APP_URL: 'https://app.test' },
+    )
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({
+      status: 'misconfigured',
+      env: 'production',
+      missing: ['JWT_SECRET', 'EMAIL_FROM', 'RESEND_API_KEY'],
+    })
+  })
+
   it('reaches the database', async () => {
     const res = await exports.default.fetch('http://api.test/v1/health/db')
     expect(res.status).toBe(200)

@@ -100,6 +100,43 @@ export const oauthAccounts = pgTable(
   (t) => [uniqueIndex().on(t.provider, t.providerUserId), index().on(t.userId)],
 )
 
+/** Bộ từ mẫu của hệ thống (thư viện). Người học sao chép thành deck riêng để học. */
+export const libraryDecks = pgTable(
+  'library_decks',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    // Khóa ổn định để seed lại (upsert) mà không đổi id
+    slug: text().notNull().unique(),
+    title: text().notNull(),
+    description: text().notNull(),
+    // Trình độ CEFR: A1 … C2
+    level: text().notNull(),
+    topic: text().notNull(),
+    language: text().notNull().default('en'),
+    cardCount: integer().notNull().default(0),
+    sortOrder: integer().notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index().on(t.level, t.sortOrder)],
+)
+
+export const libraryCards = pgTable(
+  'library_cards',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    libraryDeckId: uuid()
+      .notNull()
+      .references(() => libraryDecks.id, { onDelete: 'cascade' }),
+    position: integer().notNull(),
+    word: text().notNull(),
+    meaning: text().notNull(),
+    ipa: text(),
+    partOfSpeech: text(),
+    example: text(),
+  },
+  (t) => [index().on(t.libraryDeckId, t.position)],
+)
+
 export const decks = pgTable(
   'decks',
   {
@@ -111,10 +148,13 @@ export const decks = pgTable(
     description: text(),
     language: text().notNull().default('en'),
     cardCount: integer().notNull().default(0),
+    // Deck được sao chép từ thư viện (null nếu người dùng tự tạo)
+    sourceLibraryDeckId: uuid().references(() => libraryDecks.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
     index().on(t.userId, t.updatedAt),
+    index().on(t.userId, t.sourceLibraryDeckId),
     // Cần extension pg_trgm (migration 0000_extensions)
     index('decks_title_trgm_idx').using('gin', t.title.op('gin_trgm_ops')),
   ],

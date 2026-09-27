@@ -7,7 +7,7 @@ Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · 
 ## Tài liệu
 
 - [docs/architecture.md](docs/architecture.md) — quyết định kỹ thuật, cấu trúc thư mục, schema DB, danh sách endpoint.
-- [docs/features.md](docs/features.md) — chức năng F0–F11, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
+- [docs/features.md](docs/features.md) — chức năng F0–F12, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
 - [docs/deploy.md](docs/deploy.md) — CI/CD, thiết lập Hyperdrive / secrets, phát hành production.
 
 Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó.
@@ -16,16 +16,18 @@ Trước khi làm một chức năng, đọc mục tương ứng trong `docs/fea
 
 Workspace gốc gọi các script bên dưới theo đúng tên, nên không được đổi tên chúng.
 
-| Lệnh                                              | Việc                                                                      |
-| ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `npm run dev`                                     | `wrangler dev` ở cổng **8787**                                            |
-| `npm run lint` / `npm run typecheck` / `npm test` | ESLint / `tsc --noEmit` / Vitest                                          |
-| `npm run db:generate`                             | `drizzle-kit generate` (sau khi sửa `src/db/schema.ts`)                   |
-| `npm run db:migrate`                              | `drizzle-kit migrate` vào DB trong `DATABASE_URL`                         |
-| `npm run db:seed`                                 | `tsx scripts/seed.ts`                                                     |
-| `npm run db:studio`                               | Drizzle Studio xem dữ liệu                                                |
-| `npm run cf-typegen`                              | `wrangler types` — chạy lại sau khi sửa `wrangler.jsonc` hoặc `.dev.vars` |
-| `npm run deploy`                                  | `wrangler deploy` (bình thường deploy qua CI)                             |
+| Lệnh                                              | Việc                                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run dev`                                     | `wrangler dev` ở cổng **8787**                                                |
+| `npm run lint` / `npm run typecheck` / `npm test` | ESLint / `tsc --noEmit` / Vitest                                              |
+| `npm run db:generate`                             | `drizzle-kit generate` (sau khi sửa `src/db/schema.ts`)                       |
+| `npm run db:migrate`                              | `drizzle-kit migrate` vào DB trong `DATABASE_URL`                             |
+| `npm run db:seed`                                 | `tsx scripts/seed.ts` — thư viện bộ từ mẫu + tài khoản demo                   |
+| `npm run db:seed:library`                         | Chỉ seed thư viện bộ từ mẫu (`data/library`); CI chạy khi deploy              |
+| `npm run db:check-library`                        | Kiểm tra dữ liệu `data/library` (không cần DB), in số bộ / số từ mỗi trình độ |
+| `npm run db:studio`                               | Drizzle Studio xem dữ liệu                                                    |
+| `npm run cf-typegen`                              | `wrangler types` — chạy lại sau khi sửa `wrangler.jsonc` hoặc `.dev.vars`     |
+| `npm run deploy`                                  | `wrangler deploy` (bình thường deploy qua CI)                                 |
 
 Chạy local:
 
@@ -38,6 +40,7 @@ Chạy local:
   - `TEST_DATABASE_URL`: cho test.
 - **`.dev.vars`** (chép từ `.dev.vars.example`) chứa:
   - Secrets: `JWT_SECRET`, `LLM_API_KEY`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`.
+  - Trên production (Worker `api`, không có staging), các giá trị này (cùng `APP_URL`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`) đặt trên Cloudflare Dashboard, không nằm trong `wrangler.jsonc` hay GitHub; `keep_vars: true` giữ chúng khi deploy. Thêm biến runtime mới thì cập nhật `.dev.vars.example`, bảng ở `docs/deploy.md` (bước 7) và `REQUIRED_CONFIG` trong `src/routes/health.ts` nếu bắt buộc.
   - Biến ghi đè `wrangler.jsonc` khi dev: `APP_URL=http://localhost:4321`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`.
 - **Email khi dev:** mọi email (xác thực, đặt lại mật khẩu) đều được **in ra console** của `npm run dev`, lấy link ở đó. Nếu chưa verify domain trên Resend thì chỉ gửi thật được tới email chủ tài khoản Resend.
 - **Đăng nhập Google khi dev:** cần `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` và redirect URI `http://localhost:4321/api/v1/auth/google/callback` trong Google Cloud Console (xem `docs/deploy.md`). Còn trống thì nút Google chỉ báo "chưa được bật".
@@ -83,6 +86,10 @@ Chạy local:
   - Sau khi thêm / xóa thẻ, gọi `refreshDeckCardCount()` để giữ đúng `card_count` (tiến độ "chưa học" tính từ cột này).
   - Chống trùng từ qua `normalizeWord()` và unique index `(deck_id, word_normalized)`.
   - Thẻ tạo cùng một lần có `created_at` cách nhau 1ms để giữ đúng thứ tự người dùng nhập.
+- **Thư viện bộ từ mẫu (F12):**
+  - Dữ liệu nằm trong `data/library/*.ts`, không sửa trực tiếp trong DB. Sửa xong chạy `npm run db:check-library` (kiểm tra bằng `validateLibrary()`) rồi `npm run db:seed:library`.
+  - `slug` là khóa ổn định: đổi slug nghĩa là xóa bộ cũ và tạo bộ mới.
+  - "Thêm" là **sao chép** thành deck riêng (`decks.source_library_deck_id`). Không để user học trực tiếp trên `library_cards`.
 - **Tiến độ:**
   - Trạng thái của thẻ lấy từ `study_progress`: chưa có dòng → `new`; `streak = 0` → `learning` (chưa nhớ); `streak ≥ 1` → `mastered` (đã nhớ). Dùng `cardStatus()`.
   - Mọi số liệu tổng hợp tính bằng SQL aggregate, không tính trong JS.
@@ -103,5 +110,4 @@ Chạy local:
 - Không commit `.dev.vars`, `.env*`, `.wrangler/`. Commit `worker-configuration.d.ts` và thư mục `drizzle/`.
 - CI/CD:
   - PR chạy check.
-  - Merge vào `main` deploy staging.
-  - Tag `v*` deploy production. Chi tiết xem [docs/deploy.md](docs/deploy.md).
+  - Push vào `main` deploy thẳng production (không có staging). Secrets của CI (`CLOUDFLARE_*`, `DATABASE_URL`) để ở mức repository. Chi tiết xem [docs/deploy.md](docs/deploy.md).

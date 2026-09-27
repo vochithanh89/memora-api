@@ -1,33 +1,28 @@
 # Deploy memora-api
 
+Chỉ có một môi trường là **production**: Worker `api`, URL https://api.memora-2ba.workers.dev. Không có staging.
+
 Pipeline: [.github/workflows/ci-cd.yml](../.github/workflows/ci-cd.yml)
 
-| Sự kiện                     | Việc                                                     |
-| --------------------------- | -------------------------------------------------------- |
-| Pull request                | lint, typecheck, test (Postgres 18 chạy dạng service)    |
-| Push vào `main`             | check → migrate DB staging → deploy `memora-api-staging` |
-| Push tag `v*` (vd `v0.1.0`) | check → migrate DB production → deploy `memora-api`      |
+| Sự kiện         | Việc                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Pull request    | lint, typecheck, test (Postgres 18 chạy dạng service)                                      |
+| Push vào `main` | check → migrate DB → seed thư viện bộ từ mẫu → deploy Worker `api` → kiểm tra `/v1/health` |
 
 ## Thiết lập một lần
 
 ### 1. Postgres
 
-Tạo hai database, ví dụ trên Neon gồm branch `staging` và `main`. Lấy **connection string trực tiếp**, không dùng pooled.
+Tạo một database production (vd Neon). Lấy **connection string trực tiếp**, không dùng pooled.
 
 ### 2. Hyperdrive
 
 ```bash
 npx wrangler login
-npx wrangler hyperdrive create memora-staging --connection-string="postgres://..."
-npx wrangler hyperdrive create memora-prod    --connection-string="postgres://..."
+npx wrangler hyperdrive create memora --connection-string="postgres://..."
 ```
 
-Dán hai `id` nhận được vào `wrangler.jsonc`:
-
-- `env.staging.hyperdrive[0].id` cho staging.
-- `hyperdrive[0].id` ở top-level cho production.
-
-Nếu vẫn để id toàn số 0, bước `Check Hyperdrive id` trong CI sẽ dừng deploy.
+Dán `id` nhận được vào `hyperdrive[0].id` trong `wrangler.jsonc`. Nếu vẫn để id toàn số 0, bước `Check Hyperdrive id` trong CI sẽ dừng deploy.
 
 ### 3. Cloudflare API token
 
@@ -37,42 +32,56 @@ Vào Cloudflare Dashboard → My Profile → API Tokens, tạo token từ templa
 
 1. Tạo API key tại resend.com → API Keys.
 2. **Verify domain** tại resend.com/domains (thêm bản ghi DNS). Khi chưa verify, Resend chỉ cho gửi từ `onboarding@resend.dev` và **chỉ tới email của chủ tài khoản**. Người dùng khác sẽ không nhận được email xác thực.
-3. Sửa `EMAIL_FROM` trong `wrangler.jsonc` (top-level và `env.staging`) thành địa chỉ thuộc domain đã verify.
+3. `EMAIL_FROM` (bước 7) phải là địa chỉ thuộc domain đã verify.
 
 ### 5. Google OAuth
 
 1. Google Cloud Console → APIs & Services → **OAuth consent screen**: điền tên app và email hỗ trợ; scope chỉ cần `openid`, `email`, `profile`.
 2. **Credentials → Create credentials → OAuth client ID → Web application**, thêm **Authorized redirect URIs**:
    - `http://localhost:4321/api/v1/auth/google/callback` (dev)
-   - `<APP_URL staging>/api/v1/auth/google/callback`
-   - `<APP_URL production>/api/v1/auth/google/callback`
-3. Dán Client ID vào `GOOGLE_CLIENT_ID` trong `wrangler.jsonc` (không phải secret); Client secret đặt thành secret `GOOGLE_CLIENT_SECRET` (bước 6).
-4. Cập nhật `APP_URL` trong `wrangler.jsonc` thành domain thật của frontend. Link trong email và redirect của Google đều dùng giá trị này.
+   - `<APP_URL>/api/v1/auth/google/callback` (production, `APP_URL` là URL frontend)
+3. Client ID và Client secret đặt trên Cloudflare (bước 7).
 
-`GOOGLE_CLIENT_ID` còn trống thì nút Google chỉ chuyển về `/login?error=google_unavailable`, các chức năng khác vẫn chạy.
+`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` còn trống thì nút Google chỉ chuyển về `/login?error=google_unavailable`, các chức năng khác vẫn chạy.
 
 ### 6. GitHub
 
-Ở mục Settings → Secrets and variables → Actions:
+GitHub chỉ giữ những gì CI cần để migrate và deploy. Tất cả là **Repository secrets** (Settings → Secrets and variables → Actions), không dùng Environments:
 
-- **Repository secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+| Secret                  | Giá trị                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Token ở bước 3                                                                                     |
+| `CLOUDFLARE_ACCOUNT_ID` | Account ID của Cloudflare                                                                          |
+| `DATABASE_URL`          | Connection string trực tiếp của DB production, dùng cho `drizzle-kit migrate` và `db:seed:library` |
 
-Ở mục Settings → Environments, tạo hai environment `staging` và `production`. Mỗi environment có các secret sau:
+### 7. Biến runtime trên Cloudflare
 
-| Secret                 | Giá trị                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| `DATABASE_URL`         | Connection string trực tiếp, dùng cho `drizzle-kit migrate` |
-| `JWT_SECRET`           | Chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`)     |
-| `LLM_API_KEY`          | API key của Gemini / OpenAI (để trống cho tới F6)           |
-| `RESEND_API_KEY`       | API key của Resend                                          |
-| `GOOGLE_CLIENT_SECRET` | Client secret của OAuth client Google                       |
+Các giá trị Worker cần lúc chạy **không** nằm trong `wrangler.jsonc` hay GitHub mà đặt thẳng trên Cloudflare: Dashboard → Workers & Pages → Worker `api` → **Settings → Variables and Secrets**.
 
-Có thể bật **Required reviewers** cho environment `production` để phải duyệt trước khi deploy.
+| Tên                    | Loại   | Bắt buộc | Giá trị                                                                   |
+| ---------------------- | ------ | -------- | ------------------------------------------------------------------------- |
+| `JWT_SECRET`           | Secret | ✔        | Chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`)                   |
+| `APP_URL`              | Text   | ✔        | URL frontend, không có `/` ở cuối (link trong email, redirect của Google) |
+| `EMAIL_FROM`           | Text   | ✔        | vd `Memora <no-reply@your-domain>`, domain đã verify trên Resend          |
+| `RESEND_API_KEY`       | Secret | ✔        | API key của Resend                                                        |
+| `GOOGLE_CLIENT_ID`     | Text   |          | Client ID của OAuth client Google                                         |
+| `GOOGLE_CLIENT_SECRET` | Secret |          | Client secret của OAuth client Google                                     |
+| `LLM_API_KEY`          | Secret |          | API key của Gemini / OpenAI (cần từ F6)                                   |
 
-## Phát hành production
+Secret cũng đặt được bằng CLI: `npx wrangler secret put JWT_SECRET`. Biến dạng Text thì đặt trên Dashboard.
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+**Deploy không làm thay đổi các giá trị này:**
 
-**Deploy API trước frontend:** Worker frontend có Service Binding tới `memora-api` / `memora-api-staging`, nên Worker API phải tồn tại trước.
+- Secrets không bao giờ bị `wrangler deploy` ghi đè hay xóa.
+- Biến Text được giữ nhờ `"keep_vars": true` trong `wrangler.jsonc`. Chỉ `APP_ENV` được khai báo trong `wrangler.jsonc`, nên đừng đặt thêm `APP_ENV` trên Dashboard (sẽ bị ghi đè).
+- Muốn đổi giá trị thì sửa trên Dashboard. Sửa xong Cloudflare tạo phiên bản mới của Worker, không cần deploy lại.
+
+**Kiểm tra:** `GET /v1/health` trả **503** `{ "status": "misconfigured", "missing": [...] }` nếu còn thiếu biến bắt buộc (chỉ trả tên, không trả giá trị). CI gọi endpoint này ngay sau khi deploy, nên thiếu biến thì job deploy báo đỏ.
+
+**Lần deploy đầu tiên:** nếu Worker `api` chưa tồn tại thì chưa đặt biến được. Có thể để CI deploy trước (bước kiểm tra sẽ báo đỏ), đặt biến trên Dashboard, rồi chạy lại job.
+
+## Phát hành
+
+Merge / push vào `main` là lên production.
+
+**Deploy API trước frontend:** Worker frontend có Service Binding tới Worker `api`, nên Worker API phải tồn tại trước.

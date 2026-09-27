@@ -1,6 +1,6 @@
 # Memora API — Lộ trình chức năng
 
-Các chức năng F0–F11 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
+Các chức năng F0–F12 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
 ## Thứ tự và phụ thuộc
@@ -33,10 +33,8 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 ## F0 — Nền tảng
 
 - **Hạ tầng:**
-  - Postgres dùng Neon, branch `staging` / `main`.
-  - Mỗi môi trường một Hyperdrive.
-  - Hai Worker `memora-api-staging` và `memora-api`.
-  - Secrets: `JWT_SECRET`, `LLM_API_KEY`.
+  - Chỉ một môi trường production, không có staging: Worker `api` (https://api.memora-2ba.workers.dev), một Hyperdrive.
+  - Biến runtime và secrets đặt trên Cloudflare Dashboard (xem `docs/deploy.md`).
 - **DB:**
   - Drizzle schema cho **toàn bộ** bảng, kể cả các bảng AI và model.
   - Migration đầu tiên.
@@ -49,10 +47,9 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Log có kèm request id.
 - **CI/CD:**
   - PR: lint, typecheck, test.
-  - Merge vào `main`: `drizzle-kit migrate` rồi deploy staging.
-  - Tag `v*`: deploy production.
+  - Push vào `main`: `drizzle-kit migrate` rồi deploy production.
 
-**Hoàn thành khi:** `/v1/health` trên staging trả về ok và query được DB.
+**Hoàn thành khi:** `/v1/health` trên production trả về ok và query được DB.
 
 ## F1 — Xác thực
 
@@ -200,6 +197,21 @@ Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở
   - Mỗi câu trả lời gửi qua `POST /reviews` giống flashcard (đúng = nhớ), nên tiến độ và lịch ôn đều cập nhật.
   - `review_logs.source` (`flashcard` \| `quiz`, đã có từ F5) phân biệt nguồn. Trắc nghiệm có xác suất đoán trúng 25%, nên F7/F8 phải tách hoặc thêm feature cho `source` khi huấn luyện và đánh giá.
 - **Test:** đủ 4 đáp án không trùng nhau, `answerIndex` đúng, deck ít thẻ, deck của user khác trả 404, `source` được ghi vào log.
+
+## F12 — Thư viện bộ từ mẫu ✅
+
+Giúp người học bắt đầu ngay mà không phải tự nhập từ.
+
+- **Dữ liệu:**
+  - `data/library/*.ts`: 39 bộ, 965 từ (A1–B2 mỗi trình độ 7 bộ, C1 6 bộ, C2 5 bộ), chia theo trình độ CEFR A1 → C2. Xem số liệu hiện tại bằng `npm run db:check-library`. Mỗi từ có nghĩa tiếng Việt, IPA (giọng Mỹ), loại từ và câu ví dụ, do nhóm tự biên soạn (không lấy từ danh sách có bản quyền).
+  - Viết bằng TypeScript nên được kiểm tra kiểu. `validateLibrary()` còn kiểm tra thêm: slug hợp lệ và không trùng, không trùng từ trong một bộ, độ dài theo `cardInputSchema`, IPA dạng `/…/`.
+- **Seed:**
+  - `npm run db:seed:library` upsert theo `slug`, chạy lại an toàn. Bộ bị bỏ khỏi dữ liệu thì xóa khỏi thư viện, còn deck đã sao chép của người dùng vẫn giữ.
+  - Được gọi trong `db:seed` (dev), `test/global-setup.ts` (test) và bước deploy của CI.
+- **Sao chép thay vì dùng chung:**
+  - `POST /library/:id/add` tạo deck riêng cho user.
+  - Nhờ vậy phân quyền, tiến độ, lịch ôn và việc sửa / xóa thẻ dùng lại nguyên cơ chế deck hiện có. Sửa bản sao không ảnh hưởng thư viện hay người khác.
+- **Test:** dữ liệu hợp lệ và đủ 6 trình độ; lọc theo trình độ / tìm kiếm; sao chép giữ đúng thứ tự thẻ; thêm lần hai không tạo bản trùng; các bản sao độc lập với nhau.
 
 ## F10 — Hoàn thiện
 

@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth'
 import { cardRoutes } from './routes/cards'
 import { deckRoutes } from './routes/decks'
 import { healthRoutes } from './routes/health'
+import { libraryRoutes } from './routes/library'
 import { meRoutes } from './routes/me'
 import { reviewRoutes } from './routes/reviews'
 import { statsRoutes } from './routes/stats'
@@ -19,6 +20,7 @@ const v1 = new Hono<AppEnv>()
   .route('/me', meRoutes)
   .route('/decks', deckRoutes)
   .route('/cards', cardRoutes)
+  .route('/library', libraryRoutes)
   .route('/reviews', reviewRoutes)
   .route('/stats', statsRoutes)
 

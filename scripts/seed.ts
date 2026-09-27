@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { createDb } from '../src/db/client'
 import { cards, decks, users } from '../src/db/schema'
 import { hashPassword } from '../src/lib/password'
+import { seedLibrary } from './seed-library'
 
 try {
   process.loadEnvFile('.env')
@@ -81,6 +82,9 @@ const WORDS: Array<[word: string, meaning: string, ipa: string, pos: string, exa
 const { db, client } = createDb(process.env.DATABASE_URL!)
 
 try {
+  const library = await seedLibrary(db)
+  console.log(`Seeded library: ${library.decks} decks, ${library.cards} cards`)
+
   await db.delete(users).where(eq(users.email, DEMO_EMAIL))
 
   const [user] = await db
