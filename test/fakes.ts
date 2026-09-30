@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 // Worker chạy chung isolate với test (vitest-pool-workers) nên chặn `fetch` toàn cục là giả lập
-// được các dịch vụ bên ngoài: Resend (gửi email) và token endpoint của Google.
+// được các dịch vụ bên ngoài: Resend (gửi email), token endpoint của Google và Gemini (F6).
 
 export type SentEmail = { to: string; subject: string; html: string; text: string }
 export const sentEmails: SentEmail[] = []
@@ -12,6 +12,30 @@ let googleTokenHandler: GoogleTokenHandler | null = null
 /** Cấu hình phản hồi của `POST https://oauth2.googleapis.com/token` cho test tiếp theo. */
 export function mockGoogleToken(handler: GoogleTokenHandler) {
   googleTokenHandler = handler
+}
+
+/** Request gửi tới Gemini: header API key + body generateContent */
+export type GeminiCall = { url: string; apiKey: string | null; body: GeminiRequestBody }
+export type GeminiRequestBody = {
+  contents: { parts: { text: string }[] }[]
+  generationConfig: Record<string, unknown>
+}
+export const geminiCalls: GeminiCall[] = []
+type GeminiHandler = (call: GeminiCall) => Response | Promise<Response>
+let geminiHandler: GeminiHandler | null = null
+
+/** Cấu hình phản hồi của Gemini (`…:generateContent`) cho test tiếp theo. */
+export function mockGemini(handler: GeminiHandler) {
+  geminiHandler = handler
+}
+
+/** Phản hồi thành công của Gemini chứa `output` dưới dạng chuỗi JSON (như responseMimeType JSON). */
+export function geminiJson(output: unknown) {
+  const text = typeof output === 'string' ? output : JSON.stringify(output)
+  return Response.json({
+    candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34 },
+  })
 }
 
 export function installFetchFakes() {
@@ -30,6 +54,17 @@ export function installFetchFakes() {
       return googleTokenHandler(new URLSearchParams(await request.text()))
     }
 
+    if (request.url.startsWith('https://generativelanguage.googleapis.com/')) {
+      const call = {
+        url: request.url,
+        apiKey: request.headers.get('x-goog-api-key'),
+        body: (await request.json()) as GeminiRequestBody,
+      }
+      geminiCalls.push(call)
+      if (!geminiHandler) return new Response('no handler', { status: 500 })
+      return geminiHandler(call)
+    }
+
     return realFetch(input, init)
   })
 }
@@ -37,6 +72,8 @@ export function installFetchFakes() {
 export function resetFakes() {
   sentEmails.length = 0
   googleTokenHandler = null
+  geminiCalls.length = 0
+  geminiHandler = null
   vi.restoreAllMocks()
 }
 

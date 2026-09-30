@@ -9,6 +9,8 @@ Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · 
 - [docs/architecture.md](docs/architecture.md) — quyết định kỹ thuật, cấu trúc thư mục, schema DB, danh sách endpoint.
 - [docs/features.md](docs/features.md) — chức năng F0–F13, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
 - [docs/deploy.md](docs/deploy.md) — CI/CD, thiết lập Hyperdrive / secrets, phát hành production.
+- [docs/sm2.md](docs/sm2.md) — thuật toán SM-2 đang dùng: chấm điểm, công thức, mốc đến hạn, hàng đợi học, khác biệt với SM-2 gốc.
+- [docs/hlr.md](docs/hlr.md) — thiết kế Half-Life Regression (F7) và đánh giá A/B (F8): feature, huấn luyện, dùng model khi ôn, GitHub Actions.
 
 Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó. Làm xong một chức năng (code, test, cập nhật tài liệu) thì thêm ✅ vào tiêu đề mục đó trong `docs/features.md` của **cả hai** repo.
 
@@ -101,10 +103,12 @@ Chạy local:
   - Ghi đủ các cột feature (`delta_days`, `response_ms`, `algorithm`, `predicted_p`, `model_version`, `source`). Thiếu thì không bổ sung lại được.
   - `delta_days = null` nghĩa là lần ôn đầu tiên của thẻ; giới hạn "thẻ mới mỗi ngày" đếm dựa vào điều này.
   - `due_at` tính bằng `dueDate(state, now, user.timezone)`: ôn theo ngày thì đến hạn từ 0 giờ sáng địa phương, chưa nhớ thì 10 phút sau. Truy vấn "đến hạn" luôn là `due_at <= now()`; không tự so sánh theo ngày ở chỗ khác.
-- **LLM:**
-  - Gọi qua `src/ai/llm-client.ts`.
+- **LLM (F6, Gemini):**
+  - Gọi qua `generateJson()` trong `src/ai/llm-client.ts`, luôn đi qua `runAiTask()` (`src/services/ai.ts`) để có cache, quota và log.
+  - Model đặt ở `LLM_MODEL` (`wrangler.jsonc`), key là secret `LLM_API_KEY`. Đầu ra luôn có `responseSchema` + schema zod.
   - Luôn tra `ai_cache` và kiểm tra quota trước khi gọi.
   - Luôn ghi `ai_generation_logs`.
+  - Test giả lập Gemini bằng `mockGemini()` / `geminiJson()` trong `test/fakes.ts`; vitest dùng key giả `test-llm-key`.
 - **Việc nặng:** không huấn luyện model hay tính toán nặng trong Worker. Việc đó chạy bằng script Node trong Github Actions.
 
 ## Git

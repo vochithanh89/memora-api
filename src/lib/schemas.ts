@@ -87,3 +87,20 @@ export const cardInputSchema = z.object({
   example: optionalText(500),
 })
 export type CardInput = z.infer<typeof cardInputSchema>
+
+/** Loại từ dùng chung với frontend (`src/lib/part-of-speech.ts`); AI chỉ được trả các giá trị này. */
+export const PARTS_OF_SPEECH = [
+  'noun',
+  'verb',
+  'adjective',
+  'adverb',
+  'pronoun',
+  'preposition',
+  'conjunction',
+  'determiner',
+  'interjection',
+  'number',
+  'phrasal verb',
+  'idiom',
+  'phrase',
+] as const

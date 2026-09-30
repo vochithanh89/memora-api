@@ -26,7 +26,8 @@ export default defineConfig({
           APP_ENV: 'test',
           APP_URL: 'http://app.test',
           JWT_SECRET: 'test-secret',
-          LLM_API_KEY: '',
+          // Có key để đi qua nhánh gọi Gemini thật; test/fakes.ts chặn request đó.
+          LLM_API_KEY: 'test-llm-key',
           // Có key để đi qua nhánh gọi Resend thật; test/fakes.ts chặn request đó.
           RESEND_API_KEY: 'test-resend-key',
           EMAIL_FROM: 'Memora Test <test@memora.local>',

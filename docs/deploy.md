@@ -58,15 +58,15 @@ GitHub chỉ giữ những gì CI cần để migrate và deploy. Tất cả là
 
 Các giá trị Worker cần lúc chạy **không** nằm trong `wrangler.jsonc` hay GitHub mà đặt thẳng trên Cloudflare: Dashboard → Workers & Pages → Worker `api` → **Settings → Variables and Secrets**.
 
-| Tên                    | Loại   | Bắt buộc | Giá trị                                                                   |
-| ---------------------- | ------ | -------- | ------------------------------------------------------------------------- |
-| `JWT_SECRET`           | Secret | ✔        | Chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`)                   |
-| `APP_URL`              | Text   | ✔        | URL frontend, không có `/` ở cuối (link trong email, redirect của Google) |
-| `EMAIL_FROM`           | Text   | ✔        | vd `Memora <no-reply@your-domain>`, domain đã verify trên Resend          |
-| `RESEND_API_KEY`       | Secret | ✔        | API key của Resend                                                        |
-| `GOOGLE_CLIENT_ID`     | Text   |          | Client ID của OAuth client Google                                         |
-| `GOOGLE_CLIENT_SECRET` | Secret |          | Client secret của OAuth client Google                                     |
-| `LLM_API_KEY`          | Secret |          | API key của Gemini / OpenAI (cần từ F6)                                   |
+| Tên                    | Loại   | Bắt buộc | Giá trị                                                                                                                            |
+| ---------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_SECRET`           | Secret | ✔        | Chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`)                                                                            |
+| `APP_URL`              | Text   | ✔        | URL frontend, không có `/` ở cuối (link trong email, redirect của Google)                                                          |
+| `EMAIL_FROM`           | Text   | ✔        | vd `Memora <no-reply@your-domain>`, domain đã verify trên Resend                                                                   |
+| `RESEND_API_KEY`       | Secret | ✔        | API key của Resend                                                                                                                 |
+| `GOOGLE_CLIENT_ID`     | Text   |          | Client ID của OAuth client Google                                                                                                  |
+| `GOOGLE_CLIENT_SECRET` | Secret |          | Client secret của OAuth client Google                                                                                              |
+| `LLM_API_KEY`          | Secret |          | API key Gemini (Google AI Studio). Trống thì tính năng AI (F6) báo "chưa được bật"; model đặt ở `LLM_MODEL` trong `wrangler.jsonc` |
 
 Secret cũng đặt được bằng CLI: `npx wrangler secret put JWT_SECRET`. Biến dạng Text thì đặt trên Dashboard.
 

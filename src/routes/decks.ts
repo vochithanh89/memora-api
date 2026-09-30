@@ -17,6 +17,7 @@ import {
   listDecks,
   updateDeck,
 } from '../services/decks'
+import { buildQuiz } from '../services/quiz'
 import { getStudyQueue } from '../services/study'
 
 const listQuery = z.object({
@@ -51,6 +52,11 @@ const importBody = z.object({
 const studyQuery = z.object({
   mode: z.enum(['due', 'all']).default('due'),
   limit: z.coerce.number().int().min(1).max(500).default(100),
+})
+
+const quizQuery = z.object({
+  count: z.coerce.number().int().min(1).max(50).default(10),
+  direction: z.enum(['word_to_meaning', 'meaning_to_word']).default('word_to_meaning'),
 })
 
 export const deckRoutes = new Hono<AppEnv>()
@@ -92,4 +98,8 @@ export const deckRoutes = new Hono<AppEnv>()
   .get('/:id/study', validate('query', studyQuery), async (c) => {
     const { mode, limit } = c.req.valid('query')
     return c.json(await getStudyQueue(c.var.db, c.var.userId, c.req.param('id'), mode, limit))
+  })
+  // --- Trắc nghiệm (F11) ---
+  .get('/:id/quiz', validate('query', quizQuery), async (c) => {
+    return c.json(await buildQuiz(c.var.db, c.var.userId, c.req.param('id'), c.req.valid('query')))
   })

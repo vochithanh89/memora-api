@@ -95,6 +95,8 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 
 ## F5 — Chế độ học + SM-2 + Review today ✅
 
+Mô tả chi tiết thuật toán SM-2 đang chạy (công thức, ví dụ, khác biệt với SM-2 gốc): [sm2.md](sm2.md).
+
 - **`srs/sm2.ts`:** hàm thuần `next(state, grade)`. Quy đổi grade như sau:
 
   | Kết quả                | Grade |
@@ -134,28 +136,32 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 
 Sau đó **deploy production** để người dùng thử bắt đầu dùng.
 
-## F6 — AI sinh nội dung
+## F6 — AI sinh nội dung ✅
 
-- **`ai/llm-client.ts`:**
-  - Timeout 20s.
-  - Retry có backoff khi gặp 429 hoặc 5xx.
-  - Output dạng JSON schema, parse lại bằng zod. Sai schema thì retry 1 lần.
-- **Cache:** key là `sha256(type + model + input đã chuẩn hóa)`, lưu trong `ai_cache`. Tra cache trước khi gọi LLM.
-- **Quota:** ví dụ 50 lượt/ngày/user, đếm từ `ai_generation_logs`. Hết lượt thì trả 429 kèm số lượt còn lại.
+- **Model:** Gemini, tên model trong biến `LLM_MODEL` của `wrangler.jsonc` (hiện `gemini-3.5-flash-lite`); API key là secret `LLM_API_KEY`. Chưa có key thì mọi endpoint AI trả **503** `ai_unavailable`.
+- **`src/ai/llm-client.ts`:** gọi REST `generateContent`, không cần SDK.
+  - Timeout 20s cho autofill, 45s cho text-to-deck (bình thường ~5–6 giây với văn bản 5.000 ký tự / 30 thẻ, nhưng Gemini đôi khi chậm đột ngột). Hết thời gian không retry.
+  - Retry có backoff (0,5s rồi 1,5s) khi gặp 429, 5xx hoặc lỗi mạng.
+  - Ép đầu ra JSON theo `responseSchema`, parse lại bằng zod. Sai schema thì gọi lại 1 lần, vẫn sai thì **502** `ai_failed`.
+- **Cache:** key là `sha256(task + model + input đã chuẩn hóa)`, lưu trong `ai_cache`, dùng chung cho mọi người học. Tra cache trước khi gọi LLM; trúng cache không tính lượt.
+- **Quota:** 50 lượt gọi Gemini thành công / ngày / người học (theo múi giờ của họ), đếm từ `ai_generation_logs` (`status = 'success'`). Hết lượt trả **429** `ai_quota_exceeded`. Mọi phản hồi AI kèm `quota`.
+- **Log:** mọi lượt (`success` / `cached` / `error`) ghi vào `ai_generation_logs` kèm token, độ trễ, lỗi.
 - **Endpoint:**
-  - `POST /ai/autofill`
-  - `POST /ai/text-to-deck`: giới hạn ~5.000 ký tự, chỉ trả kết quả xem trước, chưa lưu.
-  - `POST /ai/difficulty`
-- **Tự chấm độ khó:** khi tạo thẻ mà từ chưa có trong `word_difficulty`, gọi chấm độ khó qua `executionCtx.waitUntil()`.
-- **Test:** mock LLM cho các trường hợp JSON hỏng, timeout, lần gọi thứ hai trúng cache, vượt quota.
+  - `GET /ai/quota`
+  - `POST /ai/autofill` `{word, language}`: nghĩa tiếng Việt, IPA (Anh-Mỹ, hoặc Anh-Anh khi `language = en-GB`), loại từ (trong `PARTS_OF_SPEECH`), câu ví dụ.
+  - `POST /ai/text-to-deck` `{text, level}`: văn bản 20–5.000 ký tự, tối đa 30 từ ở mức `level` trở lên, kèm tên bộ từ gợi ý. Chỉ trả kết quả xem trước, chưa lưu; bỏ từ trùng.
+- **Bỏ AI chấm độ khó** (`POST /ai/difficulty`, tự chấm khi tạo thẻ) so với kế hoạch ban đầu: HLR không cần (xem [hlr.md](hlr.md) mục 4), lại tốn lượt LLM cho mỗi từ mới. Bảng `word_difficulty` và giá trị `difficulty` của enum `ai_task` vẫn còn trong schema nhưng không dùng.
+- **Test:** `test/ai.test.ts`, Gemini giả lập bằng `mockGemini()` / `geminiJson()` trong `test/fakes.ts`: thành công + tính lượt, trúng cache (kể cả khác hoa thường, người học khác), JSON hỏng, sai schema, 429 rồi thành công, hết quota, validate input.
 
 ## F7 — Adaptive Spaced Repetition (HLR)
+
+Thiết kế chi tiết (feature, hàm mất mát, lọc dữ liệu, quy tắc kích hoạt model): [hlr.md](hlr.md).
 
 - **`srs/hlr.ts`:**
   - Công thức `h = 2^(θ·x)`, `p = 2^(-Δ/h)`.
   - Hẹn lịch ôn tại `p = 0.9`, tức `Δ = -h·log2(0.9)`, kẹp trong khoảng [1 giờ, 180 ngày].
 - **`srs/features.ts`:**
-  - Các feature: bias, √(1+số lần đúng), √(1+số lần sai), streak, log(response time), độ khó từ.
+  - Các feature: bias, √(1+số lần đúng), √(1+số lần sai), streak, log(response time lần trước). Không dùng độ khó do AI chấm (xem [hlr.md](hlr.md)).
   - Với dữ liệu Duolingo, feature nào không có thì dùng giá trị mặc định.
 - **Script chạy bằng Node:**
   - `import-duolingo.ts`
@@ -166,10 +172,12 @@ Sau đó **deploy production** để người dùng thử bắt đầu dùng.
   - Weights đang active được cache trong isolate 5 phút.
 - **Vận hành:**
   - Github Actions chạy hằng tuần: train rồi evaluate. **Chỉ kích hoạt model mới nếu AUC / MAE tốt hơn bản đang chạy.**
-  - Khi phiên bản model thay đổi, cron trên Worker tính lại `due_at`.
+  - Khi phiên bản model thay đổi **không** tính lại `due_at` đã lên lịch; model mới áp dụng từ lượt ôn kế tiếp (xem [hlr.md](hlr.md) mục 6.5).
 - **Test:** `p` giảm dần theo thời gian; nhớ đúng liên tiếp thì khoảng ôn tăng; cold start dùng SM-2; weights lỗi thì quay về SM-2.
 
 ## F8 — Đánh giá & A/B
+
+Chỉ số, cách quy đổi SM-2 ra xác suất và cách báo cáo A/B: [hlr.md](hlr.md) mục 7–8.
 
 - **`scripts/evaluate.ts`:**
   - Chia train/test theo thời gian, tỉ lệ 80/20.
@@ -188,7 +196,7 @@ Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở
 - **`cards/:id/recall`:** dự đoán bằng HLR cho mọi user, kể cả nhóm SM-2 (chỉ để hiển thị).
 - **Test:** đối chiếu kết quả với truy vấn SQL viết tay trên dữ liệu seed.
 
-## F11 — Chế độ thi trắc nghiệm
+## F11 — Chế độ thi trắc nghiệm ✅
 
 - **`GET /decks/:id/quiz?count=10&direction=word_to_meaning|meaning_to_word`**
   - Chọn ngẫu nhiên `count` thẻ trong deck, ưu tiên thẻ "chưa nhớ" và đến hạn.
@@ -241,7 +249,7 @@ Sau khi đăng ký (và xác thực email) hoặc đăng nhập Google lần đ�
 | 26/09 – 04/10 | F0, F1, F2 | Scaffold, schema, auth, hồ sơ                                       | Review schema; prototype `llm-client` + prompt | Neon, Hyperdrive, Workers, CI/CD | Test auth                       |
 | 05/10 – 11/10 | F3, F4     | Deck, Card, import CSV                                              | `sm2.ts` + test, `features.ts`                 | Preview deploy                   | Test CRUD, test phân quyền      |
 | 12/10 – 18/10 | F5         | Study queue, `POST /reviews`, danh sách đến hạn, **tiến độ cơ bản** | Tích hợp SM-2, `import-duolingo.ts`            | Deploy production + domain       | Test API học, số liệu tiến độ   |
-| 19/10 – 25/10 | F6         | Cache, quota, log AI                                                | 3 endpoint AI + prompt, chấm độ khó            | Secrets LLM, theo dõi chi phí    | Test với LLM mock               |
+| 19/10 – 25/10 | F6         | Cache, quota, log AI                                                | 2 endpoint AI + prompt                         | Secrets LLM, theo dõi chi phí    | Test với LLM mock               |
 | 26/10 – 01/11 | F7, F11    | Scheduler, load weights, cron; **API trắc nghiệm**                  | `hlr.ts`, `train-hlr.ts`                       | GH Actions retrain               | Unit test HLR, test trắc nghiệm |
 | 02/11 – 08/11 | F8, F9     | API biểu đồ thống kê                                                | `evaluate.ts`, `ab-report.ts`                  | —                                | Đối chiếu số liệu               |
 | 09/11 – 15/11 | F10        | Tối ưu query                                                        | Chạy đánh giá cuối, xuất số liệu               | Deploy cuối                      | Test tổng thể, bảo mật          |
@@ -252,5 +260,5 @@ Sau khi đăng ký (và xác thực email) hoặc đăng nhập Google lần đ�
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Dữ liệu thật ít (~2–3 tuần)   | Huấn luyện chính bằng dataset Duolingo, dữ liệu thật dùng để đánh giá / tinh chỉnh; ghi rõ giới hạn này trong báo cáo. |
 | A/B không đủ ý nghĩa thống kê | Kết quả chính là đánh giá offline (AUC / MAE); A/B là kết quả bổ trợ, kèm khoảng tin cậy.                              |
-| Chi phí / độ trễ LLM          | Cache, quota, dùng model rẻ cho autofill và chấm độ khó.                                                               |
+| Chi phí / độ trễ LLM          | Cache, quota 50 lượt/ngày, dùng model rẻ (Gemini Flash-Lite).                                                          |
 | Worker vượt giới hạn CPU      | Không huấn luyện trong Worker; stats tính bằng SQL aggregate.                                                          |

@@ -1,6 +1,7 @@
 # Chép thành .dev.vars (đã gitignore). wrangler dev đọc file này làm secrets/vars local.
 APP_ENV=development
 JWT_SECRET=dev-only-change-me
+# Gemini API key (Google AI Studio → Get API key). Để trống thì các tính năng AI báo "chưa được bật".
 LLM_API_KEY=
 
 # Frontend local (link trong email và redirect sau khi đăng nhập Google)
