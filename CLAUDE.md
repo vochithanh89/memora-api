@@ -46,7 +46,7 @@ Chạy local:
   - Biến ghi đè `wrangler.jsonc` khi dev: `APP_URL=http://localhost:4321`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`.
 - **Email khi dev:** mọi email (xác thực, đặt lại mật khẩu) đều được **in ra console** của `npm run dev`, lấy link ở đó. Nếu chưa verify domain trên Resend thì chỉ gửi thật được tới email chủ tài khoản Resend.
 - **Đăng nhập Google khi dev:** cần `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` và redirect URI `http://localhost:4321/api/v1/auth/google/callback` trong Google Cloud Console (xem `docs/deploy.md`). Còn trống thì nút Google chỉ báo "chưa được bật".
-- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234` (đã xác thực email).
+- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234` (đã xác thực email, đã làm khảo sát, có sẵn 30 ngày lịch sử ôn mô phỏng bằng SM-2 thật — `scripts/lib/simulate-history.ts`).
 - **Test:**
   - Chạy trong workerd, dùng DB `memora_test`.
   - `test/global-setup.ts` tự apply migration trước khi chạy.

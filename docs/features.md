@@ -188,13 +188,15 @@ Chỉ số, cách quy đổi SM-2 ra xác suất và cách báo cáo A/B: [hlr.m
   - Chỉ tính user có từ 50 lượt ôn trở lên.
   - Báo cáo kèm khoảng tin cậy.
 
-## F9 — Thống kê nâng cao
+## F9 — Thống kê nâng cao ✅
 
-Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở F5. F9 thêm phần biểu đồ:
+Số liệu cơ bản (`stats/overview`, tiến độ từng deck) đã làm ở F5. F9 thêm dữ liệu cho biểu đồ, tất cả tính bằng SQL aggregate:
 
-- **`stats/timeline`, `stats/forgetting-curve`:** tính bằng SQL aggregate, không tính trong JS.
-- **`cards/:id/recall`:** dự đoán bằng HLR cho mọi user, kể cả nhóm SM-2 (chỉ để hiển thị).
-- **Test:** đối chiếu kết quả với truy vấn SQL viết tay trên dữ liệu seed.
+- **`GET /stats/timeline?days`** (1–365, mặc định 30): mỗi ngày (theo múi giờ user, kể cả ngày không học) có số lượt ôn, số lượt nhớ, số từ mới. Lọc `reviewed_at` theo khoảng trước để dùng index `(user_id, reviewed_at)`.
+- **`GET /stats/forgetting-curve?days`**: tỉ lệ nhớ đúng theo khoảng cách từ lần ôn trước, chia 7 nhóm (trong ngày, 1 ngày, 2–3 ngày, 4–7 ngày, 1–2 tuần, 2–4 tuần, trên 1 tháng). Chỉ tính flashcard, bỏ lần ôn đầu và trắc nghiệm. Nhóm chưa có dữ liệu trả `recallRate: null`.
+- **Khả năng nhớ `recallProbability`** (0–1) trả kèm mỗi thẻ ở `GET /decks/:id/cards`, `GET /decks/:id/study`, `GET /reviews/due` (thay cho endpoint riêng `cards/:id/recall` trong kế hoạch ban đầu, đỡ một request mỗi thẻ). Có `half_life` (HLR) thì `2^(−Δ/h)`, chưa có thì quy đổi từ SM-2 `0,9^(Δ/I)` (xem [hlr.md](hlr.md) mục 7). Tính bằng SQL `recallProbabilitySql` trong `services/cards.ts`.
+- **Dữ liệu demo:** `db:seed` mô phỏng 30 ngày học cho tài khoản demo bằng chính SM-2 của app (`scripts/lib/simulate-history.ts`, seed cố định), để dashboard và biểu đồ có số liệu ngay.
+- **Test:** `test/stats.test.ts`: lượt ôn theo ngày (kể cả ngày trống, chuyển lượt ôn về 2 ngày trước), các nhóm đường cong quên (bỏ lần đầu và quiz), khả năng nhớ với SM-2 (0,9² sau 2 ngày) và với half-life (0,5 sau đúng h ngày).
 
 ## F11 — Chế độ thi trắc nghiệm ✅
 

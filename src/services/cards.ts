@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import { cards, decks, studyProgress } from '../db/schema'
 import { parseCsv } from '../lib/csv'
@@ -21,6 +21,8 @@ export type CardWithStatus = {
   updatedAt: Date
   status: CardStatus
   dueAt: Date | null
+  /** Khả năng nhớ ước tính lúc này (0–1); null khi chưa học */
+  recallProbability: number | null
 }
 
 export const cardColumns = {
@@ -43,6 +45,27 @@ export function cardStatus(streak: number | null): CardStatus {
   return streak >= 1 ? 'mastered' : 'learning'
 }
 
+/**
+ * Khả năng nhớ ước tính lúc này (0–1) của thẻ, theo đường cong quên dạng mũ. `null` khi chưa học.
+ * - Có half-life (HLR, F7): `p = 2^(−Δ/h)`.
+ * - Chưa có (SM-2): coi lúc đến hạn là còn nhớ 90%, `p = 0,9^(Δ/I)` với `I` = khoảng ôn
+ *   (thẻ học lại trong ngày dùng `I` = 10 phút). Cùng công thức quy đổi SM-2 trong docs/hlr.md mục 7.
+ * Δ tính bằng ngày từ lần ôn gần nhất. Cần join `study_progress` của user.
+ */
+export const recallProbabilitySql = sql<number | null>`(
+  case
+    when ${studyProgress.lastReviewedAt} is null then null
+    when ${studyProgress.halfLife} > 0 then power(
+      2, -extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400 / ${studyProgress.halfLife}
+    )
+    else power(
+      0.9,
+      extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400
+        / greatest(${studyProgress.intervalDays}, 10.0 / 1440)
+    )
+  end
+)::float8`
+
 const duplicateCard = (word: string) =>
   new AppError(409, 'card_duplicate', `"${word}" already exists in this deck`)
 
@@ -50,7 +73,12 @@ const duplicateCard = (word: string) =>
 export async function listCards(db: Db, userId: string, deckId: string): Promise<CardWithStatus[]> {
   await getOwnedDeck(db, userId, deckId)
   const rows = await db
-    .select({ ...cardColumns, streak: studyProgress.streak, dueAt: studyProgress.dueAt })
+    .select({
+      ...cardColumns,
+      streak: studyProgress.streak,
+      dueAt: studyProgress.dueAt,
+      recallProbability: recallProbabilitySql,
+    })
     .from(cards)
     .leftJoin(
       studyProgress,
@@ -154,7 +182,12 @@ export async function deleteCard(db: Db, userId: string, cardId: string) {
 
 async function listCardsByIds(db: Db, userId: string, ids: string[]) {
   const rows = await db
-    .select({ ...cardColumns, streak: studyProgress.streak, dueAt: studyProgress.dueAt })
+    .select({
+      ...cardColumns,
+      streak: studyProgress.streak,
+      dueAt: studyProgress.dueAt,
+      recallProbability: recallProbabilitySql,
+    })
     .from(cards)
     .leftJoin(
       studyProgress,

@@ -96,3 +96,100 @@ export async function getOverview(db: Db, userId: string) {
     ),
   }
 }
+
+async function userTimezone(db: Db, userId: string) {
+  const [user] = await db
+    .select({ timezone: users.timezone })
+    .from(users)
+    .where(eq(users.id, userId))
+  if (!user) throw notFound('User')
+  return user.timezone
+}
+
+/**
+ * Lượt ôn theo từng ngày (múi giờ của user) trong `days` ngày gần nhất, kể cả hôm nay. Ngày không
+ * học vẫn có dòng với giá trị 0, để biểu đồ không bị hụt ngày.
+ */
+export async function getTimeline(db: Db, userId: string, days: number) {
+  const tz = await userTimezone(db, userId)
+  const { rows } = await db.execute<{
+    date: string
+    reviews: number
+    recalled: number
+    newCards: number
+  }>(sql`
+    with bounds as (
+      select (now() at time zone ${tz})::date as today
+    ),
+    calendar as (
+      select generate_series(today - (${days}::int - 1), today, interval '1 day')::date as day
+      from bounds
+    )
+    select
+      to_char(c.day, 'YYYY-MM-DD') as "date",
+      count(r.id)::int as "reviews",
+      count(r.id) filter (where r.recalled)::int as "recalled",
+      count(r.id) filter (where r.delta_days is null)::int as "newCards"
+    from calendar c
+    left join ${reviewLogs} r
+      on r.user_id = ${userId}
+      -- Lọc theo khoảng thời gian trước để dùng được index (user_id, reviewed_at)
+      and r.reviewed_at >= ((select today from bounds) - (${days}::int - 1))::timestamp at time zone ${tz}
+      and (r.reviewed_at at time zone ${tz})::date = c.day
+    group by c.day
+    order by c.day
+  `)
+  return { days: rows }
+}
+
+/** Nhóm theo khoảng cách từ lần ôn trước (ngày): [từ, tới) */
+export const FORGETTING_BUCKETS = [
+  { label: 'Trong ngày', from: 0, to: 1 },
+  { label: '1 ngày', from: 1, to: 2 },
+  { label: '2–3 ngày', from: 2, to: 4 },
+  { label: '4–7 ngày', from: 4, to: 8 },
+  { label: '1–2 tuần', from: 8, to: 15 },
+  { label: '2–4 tuần', from: 15, to: 31 },
+  { label: 'Trên 1 tháng', from: 31, to: null },
+] as const
+
+/**
+ * Đường cong quên thực tế: tỉ lệ nhớ đúng theo khoảng cách từ lần ôn trước. Chỉ tính lượt ôn
+ * flashcard không phải lần đầu (trắc nghiệm có 25% đoán trúng nên bỏ ra), trong `days` ngày gần nhất.
+ */
+export async function getForgettingCurve(db: Db, userId: string, days: number) {
+  const bucketCase = sql.join(
+    FORGETTING_BUCKETS.map((b, i) =>
+      b.to === null
+        ? sql`when ${reviewLogs.deltaDays} >= ${b.from} then ${i}`
+        : sql`when ${reviewLogs.deltaDays} < ${b.to} then ${i}`,
+    ),
+    sql` `,
+  )
+  const { rows } = await db.execute<{ bucket: number; reviews: number; recalled: number }>(sql`
+    select (case ${bucketCase} end)::int as "bucket",
+      count(*)::int as "reviews",
+      count(*) filter (where ${reviewLogs.recalled})::int as "recalled"
+    from ${reviewLogs}
+    where ${reviewLogs.userId} = ${userId}
+      and ${reviewLogs.deltaDays} is not null
+      and ${reviewLogs.source} = 'flashcard'
+      and ${reviewLogs.reviewedAt} >= now() - make_interval(days => ${days}::int)
+    group by 1
+  `)
+  const byBucket = new Map(rows.map((r) => [r.bucket, r]))
+  return {
+    buckets: FORGETTING_BUCKETS.map((b, i) => {
+      const row = byBucket.get(i)
+      const reviews = row?.reviews ?? 0
+      return {
+        label: b.label,
+        fromDays: b.from,
+        toDays: b.to,
+        reviews,
+        // null khi nhóm chưa có lượt ôn nào (khác với tỉ lệ 0%)
+        recallRate: reviews > 0 ? (row?.recalled ?? 0) / reviews : null,
+      }
+    }),
+  }
+}

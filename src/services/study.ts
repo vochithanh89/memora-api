@@ -4,7 +4,7 @@ import { cards, decks, reviewLogs, studyProgress, users } from '../db/schema'
 import { notFound } from '../lib/errors'
 import { isUuid } from '../lib/ids'
 import { dueDate, gradeFromReview, INITIAL_SM2_STATE, nextSm2 } from '../srs/sm2'
-import { cardColumns, cardStatus, type CardStatus } from './cards'
+import { cardColumns, cardStatus, recallProbabilitySql, type CardStatus } from './cards'
 import { getOwnedDeck } from './decks'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -46,6 +46,8 @@ export type StudyCard = {
   partOfSpeech: string | null
   example: string | null
   status: CardStatus
+  /** Khả năng nhớ ước tính lúc này (0–1); null với thẻ mới */
+  recallProbability: number | null
 }
 
 type CardRowWithStreak = Omit<StudyCard, 'status'> & {
@@ -74,7 +76,11 @@ export async function getStudyQueue(
 ) {
   const deck = await getOwnedDeck(db, userId, deckId)
   const { timezone, dailyNewLimit } = await getUserSettings(db, userId)
-  const withProgress = { ...cardColumns, streak: studyProgress.streak }
+  const withProgress = {
+    ...cardColumns,
+    streak: studyProgress.streak,
+    recallProbability: recallProbabilitySql,
+  }
   const progressJoin = and(eq(studyProgress.cardId, cards.id), eq(studyProgress.userId, userId))
   const deckInfo = { id: deck.id, title: deck.title, language: deck.language }
 
@@ -214,6 +220,7 @@ export async function listDueCards(db: Db, userId: string, limit: number) {
     .select({
       ...cardColumns,
       streak: studyProgress.streak,
+      recallProbability: recallProbabilitySql,
       deckTitle: decks.title,
       deckLanguage: decks.language,
     })

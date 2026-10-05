@@ -1,8 +1,9 @@
 // Dữ liệu demo cho môi trường local. Chạy lại được nhiều lần (xóa user demo cũ trước khi tạo).
 import { eq } from 'drizzle-orm'
 import { createDb } from '../src/db/client'
-import { cards, decks, learnerProfiles, users } from '../src/db/schema'
+import { cards, decks, learnerProfiles, reviewLogs, studyProgress, users } from '../src/db/schema'
 import { hashPassword } from '../src/lib/password'
+import { simulateHistory } from './lib/simulate-history'
 import { seedLibrary } from './seed-library'
 
 try {
@@ -123,6 +124,7 @@ try {
     },
   ]
 
+  const cardIds: string[] = []
   for (const spec of deckSpecs) {
     const [deck] = await db
       .insert(decks)
@@ -134,21 +136,49 @@ try {
       })
       .returning()
 
-    await db.insert(cards).values(
-      spec.words.map(([word, meaning, ipa, partOfSpeech, example]) => ({
-        deckId: deck!.id,
-        word,
-        wordNormalized: word.trim().toLowerCase(),
-        meaning,
-        ipa,
-        partOfSpeech,
-        example,
-      })),
-    )
+    const created = await db
+      .insert(cards)
+      .values(
+        spec.words.map(([word, meaning, ipa, partOfSpeech, example], i) => ({
+          deckId: deck!.id,
+          word,
+          wordNormalized: word.trim().toLowerCase(),
+          meaning,
+          ipa,
+          partOfSpeech,
+          example,
+          // Giữ đúng thứ tự nhập (như createCards trong app)
+          createdAt: new Date(Date.now() + i),
+        })),
+      )
+      .returning({ id: cards.id })
+    cardIds.push(...created.map((c) => c.id))
   }
 
+  // Lịch sử ôn 30 ngày (mô phỏng bằng SM-2 thật) để dashboard / biểu đồ có dữ liệu
+  const history = simulateHistory(cardIds, {
+    now: new Date(),
+    days: 30,
+    newPerDay: 3,
+    timezone: user!.timezone,
+  })
+  await db.insert(reviewLogs).values(
+    history.logs.map((log) => ({
+      ...log,
+      clientReviewId: crypto.randomUUID(),
+      userId: user!.id,
+      algorithm: 'sm2' as const,
+    })),
+  )
+  await db
+    .insert(studyProgress)
+    .values(
+      history.progress.map(({ cardId, ...state }) => ({ ...state, cardId, userId: user!.id })),
+    )
+
   console.log(
-    `Seeded ${DEMO_EMAIL} / ${DEMO_PASSWORD} with ${deckSpecs.length} decks, ${WORDS.length} cards`,
+    `Seeded ${DEMO_EMAIL} / ${DEMO_PASSWORD} with ${deckSpecs.length} decks, ${WORDS.length} cards, ` +
+      `${history.logs.length} simulated reviews over 30 days`,
   )
 } finally {
   await client.end()
