@@ -1,6 +1,6 @@
 # Memora API — Lộ trình chức năng
 
-Các chức năng F0–F13 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
+Các chức năng F0–F17 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
 **Trạng thái:** tiêu đề có ✅ là chức năng đã làm xong (code, test, tài liệu). Chưa có ✅ là chưa làm hoặc đang làm dở.
@@ -21,14 +21,17 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 - **Tiến độ cơ bản được gộp vào F5.** "Theo dõi tiến độ" là yêu cầu bắt buộc của đề tài, nên không để nằm sau phần mở rộng (F7). F9 chỉ còn phần biểu đồ nâng cao.
 - **F5 lên production ngày 18/10** để người dùng thử bắt đầu tạo `review_logs` thật, làm dữ liệu cho F7.
 - **Chia `ab_group` ngay lúc đăng ký (F1),** không đợi tới F8.
+- **Chốt dùng SM-2 (28/10):** F7–F8 (HLR, A/B) không làm. Thay vào đó AI chấm độ khó của từ (F17) để SM-2 đặt hệ số dễ ban đầu theo từng từ.
+- **Bổ sung sau F13:** F14 kiểm tra trình độ, F15 phân loại theo lứa tuổi / cấp độ, F16 gói Premium + dùng thử + VNPay, F17 độ khó của từ do AI chấm.
 
 **Thứ tự ưu tiên khi trễ lịch:**
 
-| Nhóm                 | Chức năng                                             | Ghi chú                            |
-| -------------------- | ----------------------------------------------------- | ---------------------------------- |
-| Bắt buộc theo đề tài | F1–F5                                                 | Gồm tiến độ cơ bản; không được cắt |
-| Mở rộng đề tài gợi ý | F11 (trắc nghiệm), F9 (biểu đồ), F7–F8 (SRS nâng cao) |                                    |
-| Ngoài đề             | F6 (AI sinh nội dung)                                 | Cắt đầu tiên nếu thiếu thời gian   |
+| Nhóm                 | Chức năng                                      | Ghi chú                            |
+| -------------------- | ---------------------------------------------- | ---------------------------------- |
+| Bắt buộc theo đề tài | F1–F5                                          | Gồm tiến độ cơ bản; không được cắt |
+| Mở rộng đề tài gợi ý | F11 (trắc nghiệm), F9 (biểu đồ), F14, F15, F17 | F7–F8 không làm (chốt SM-2)        |
+| Thương mại hóa       | F16 (Premium, dùng thử, VNPay)                 |                                    |
+| Ngoài đề             | F6 (AI sinh nội dung)                          | Cắt đầu tiên nếu thiếu thời gian   |
 
 ---
 
@@ -150,10 +153,13 @@ Sau đó **deploy production** để người dùng thử bắt đầu dùng.
   - `GET /ai/quota`
   - `POST /ai/autofill` `{word, language}`: nghĩa tiếng Việt, IPA (Anh-Mỹ, hoặc Anh-Anh khi `language = en-GB`), loại từ (trong `PARTS_OF_SPEECH`), câu ví dụ.
   - `POST /ai/text-to-deck` `{text, level}`: văn bản 20–5.000 ký tự, tối đa 30 từ ở mức `level` trở lên, kèm tên bộ từ gợi ý. Chỉ trả kết quả xem trước, chưa lưu; bỏ từ trùng.
-- **Bỏ AI chấm độ khó** (`POST /ai/difficulty`, tự chấm khi tạo thẻ) so với kế hoạch ban đầu: HLR không cần (xem [hlr.md](hlr.md) mục 4), lại tốn lượt LLM cho mỗi từ mới. Bảng `word_difficulty` và giá trị `difficulty` của enum `ai_task` vẫn còn trong schema nhưng không dùng.
+- **AI chấm độ khó của từ:** xem F17 (chạy nền, không tính vào quota 50 lượt).
+- **Premium (F16):** `POST /ai/autofill` và `POST /ai/text-to-deck` cần Premium hoặc còn dùng thử; `GET /ai/quota` miễn phí.
 - **Test:** `test/ai.test.ts`, Gemini giả lập bằng `mockGemini()` / `geminiJson()` trong `test/fakes.ts`: thành công + tính lượt, trúng cache (kể cả khác hoa thường, người học khác), JSON hỏng, sai schema, 429 rồi thành công, hết quota, validate input.
 
-## F7 — Adaptive Spaced Repetition (HLR)
+## F7 — Adaptive Spaced Repetition (HLR) — không làm (chốt SM-2)
+
+> **Không làm.** Ngày 28/10 nhóm chốt dùng SM-2 cho lịch ôn; độ khó của từ do AI chấm (F17) được đưa vào hệ số dễ ban đầu của SM-2. Phần dưới và [hlr.md](hlr.md) giữ lại làm tài liệu thiết kế cho hướng phát triển sau. `review_logs` vẫn ghi đủ các cột feature nên có thể làm lại khi cần.
 
 Thiết kế chi tiết (feature, hàm mất mát, lọc dữ liệu, quy tắc kích hoạt model): [hlr.md](hlr.md).
 
@@ -175,7 +181,9 @@ Thiết kế chi tiết (feature, hàm mất mát, lọc dữ liệu, quy tắc 
   - Khi phiên bản model thay đổi **không** tính lại `due_at` đã lên lịch; model mới áp dụng từ lượt ôn kế tiếp (xem [hlr.md](hlr.md) mục 6.5).
 - **Test:** `p` giảm dần theo thời gian; nhớ đúng liên tiếp thì khoảng ôn tăng; cold start dùng SM-2; weights lỗi thì quay về SM-2.
 
-## F8 — Đánh giá & A/B
+## F8 — Đánh giá & A/B — không làm (chốt SM-2)
+
+> **Không làm**, đi cùng F7.
 
 Chỉ số, cách quy đổi SM-2 ra xác suất và cách báo cáo A/B: [hlr.md](hlr.md) mục 7–8.
 
@@ -235,6 +243,91 @@ Sau khi đăng ký (và xác thực email) hoặc đăng nhập Google lần đ�
 - **`needsOnboarding`** trong `publicUserColumns`: chưa có dòng `learner_profiles`. User cũ trước khi có tính năng này cũng được hỏi một lần. Bỏ qua thì tạo dòng chỉ có `skipped_at`.
 - **Gợi ý `GET /library/recommended`:** mỗi bộ thư viện gắn `interests` (trong `data/library/*.ts`). Điểm = độ lệch trình độ (đúng 0, cao hơn 1 bậc 1, thấp hơn 1 bậc 2…) trừ đi điểm thưởng khi trùng chủ đề; mục tiêu cũng suy ra chủ đề (vd `travel` → `travel`, `food`). Bỏ các bộ user đã thêm.
 - **Test:** lưu / ghi đè / validate / bỏ qua, gợi ý đúng thứ tự và bỏ bộ đã thêm.
+
+## F14 — Kiểm tra trình độ ✅
+
+Dành cho người học không tự xác định được trình độ: bài trắc nghiệm từ vựng "chọn nghĩa đúng", khó dần từ A1 đến C2.
+
+- **Câu hỏi:** `GET /placement-test` lấy ngẫu nhiên `QUESTIONS_PER_LEVEL = 5` từ ở mỗi trình độ trong thư viện bộ từ mẫu (F12), bỏ `idiom` / `phrase`.
+  - Mỗi câu có 4 nghĩa: 1 đúng và 3 nhiễu cùng trình độ, không trùng nhau.
+  - **Không gửi đáp án** xuống client.
+- **Chấm:** `POST /placement-test` nhận `{answers: [{id, answer | null}]}`; `null` nghĩa là "Tôi không biết". Nghĩa được chuẩn hóa (hoa thường, khoảng trắng) trước khi so.
+  - Một trình độ đạt khi đúng ít nhất `PASS_MARK = 3` câu (hoặc đúng tất cả, nếu trình độ đó có ít câu hơn).
+  - Kết quả là trình độ cao nhất mà **mọi** trình độ từ A1 tới nó đều đạt, tối thiểu A1.
+  - Gặp trình độ không có câu trả lời nào thì dừng xét, nên frontend được phép dừng bài sớm.
+  - Kết quả lưu vào `placement_results` (điểm từng trình độ ở `by_level`). API **không** tự đổi `users.level`: người học xác nhận rồi mới lưu, qua khảo sát F13 hoặc `PATCH /me`.
+- **Miễn phí.** Làm được cả khi chưa xong khảo sát ban đầu.
+- **Test:**
+  - `levelFromScores` (unit).
+  - `test/placement.test.ts`: câu hỏi đủ các trình độ và không lộ đáp án; chấm và lưu kết quả; validate input; yêu cầu đăng nhập.
+
+## F15 — Phân loại từ vựng theo lứa tuổi và cấp độ ✅
+
+- **Nhóm tuổi:** `AGE_GROUPS = kids | teens | adults` (6–11, 12–17, từ 18 tuổi) trong `src/lib/schemas.ts`.
+  - Mỗi bộ thư viện có `ageGroups` (trong `data/library/*.ts`, cột `library_decks.age_groups text[]`). `validateLibrary()` kiểm tra mã hợp lệ và có ít nhất 1 nhóm.
+  - Gắn `kids` cho các bộ A1 và các chủ đề quen thuộc ở A2. Các bộ về công việc, kinh tế, chính trị không gắn `teens`.
+  - Khảo sát ban đầu hỏi thêm nhóm tuổi (`learner_profiles.age_group`; với API thì không bắt buộc).
+- **Lọc và gợi ý:** `GET /library?level=&age=`. `GET /library/recommended` chỉ gợi ý bộ hợp với nhóm tuổi trong hồ sơ.
+- **Cấp độ của từng từ:** AI ước tính trình độ CEFR của mỗi từ cùng lúc với chấm độ khó (F17), trả ở `wordLevel` để lọc và sắp xếp từ trong deck.
+- **Test:** lọc thư viện theo nhóm tuổi; gợi ý chỉ trong nhóm tuổi của hồ sơ (`test/library.test.ts`).
+
+## F16 — Gói Premium, dùng thử và thanh toán VNPay ✅
+
+Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng nâng cao cần Premium.
+
+| Tính năng                                                                                                                                                | Miễn phí                     | Premium (99.000đ / 30 ngày) |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------- |
+| Flashcard, lịch ôn SM-2, nhập CSV, kiểm tra trình độ, `stats/overview`                                                                                   | ✓                            | ✓                           |
+| Số bộ từ tự tạo                                                                                                                                          | tối đa `FREE_DECK_LIMIT = 3` | không giới hạn              |
+| AI (`POST /ai/*`), trắc nghiệm (`GET /decks/:id/quiz`), thêm bộ thư viện (`POST /library/:id/add`), biểu đồ (`stats/timeline`, `stats/forgetting-curve`) | —                            | ✓                           |
+
+- **Quyền truy cập** (`src/services/premium.ts`):
+  - Có quyền Premium khi `premium_until > now()` **hoặc** còn thời gian dùng thử.
+  - Endpoint Premium dùng middleware `requirePremium`; không đủ quyền thì trả **402** `premium_required`.
+  - Không có Premium mà tạo bộ từ thứ 4 thì trả **402** `free_deck_limit`. Ai đã có nhiều hơn 3 bộ vẫn giữ nguyên, chỉ không tạo thêm được.
+- **Dùng thử 10 phút sử dụng** (`TRIAL_SECONDS = 600`): tính theo thời gian thật sự dùng app, không phải 10 phút kể từ lúc đăng ký.
+  - Frontend gửi `POST /me/trial/heartbeat` mỗi 30 giây khi tab đang mở.
+  - Mỗi nhịp, server cộng khoảng thời gian kể từ nhịp trước, tối đa 60 giây. Hai nhịp cách nhau quá 2 phút thì coi như người học đã rời app và không tính khoảng nghỉ đó. Chỉ dùng một câu `UPDATE`, không cần khóa.
+  - Mỗi lần gọi endpoint Premium trong lúc dùng thử cũng được tính như một nhịp. Vì vậy gọi API trực tiếp mà không gửi heartbeat vẫn bị trừ thời gian.
+  - `publicUserColumns` trả thêm `isPremium`, `premiumUntil`, `trialSecondsLeft`.
+- **Tạo đơn VNPay** (API v2.1.0, `src/lib/vnpay.ts` và `src/services/billing.ts`): `POST /billing/checkout` tạo đơn trong bảng `payments` (trạng thái `pending`, `txn_ref` duy nhất) rồi trả URL thanh toán đã ký.
+  - Cách ký: sắp xếp tham số theo key, encode giống `urlencode` (khoảng trắng thành `+`), rồi `vnp_SecureHash = HMAC-SHA512(hash secret, chuỗi đó)` bằng `crypto.subtle`.
+  - `vnp_Amount` bằng số tiền × 100. Ngày giờ theo GMT+7. Đơn hết hạn sau 15 phút.
+  - Return URL là `APP_URL/billing/return`.
+- **Xác nhận đơn** (`confirmVnpayPayment()`): kiểm tra theo thứ tự VNPay yêu cầu, mỗi bước sai trả một mã riêng.
+  - Chữ ký (`97`) → đơn tồn tại (`01`) → số tiền (`04`) → đơn chưa xác nhận (`02`) → ghi kết quả (`00`).
+  - Thanh toán thành công khi `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`. Khi đó cộng 30 ngày vào `premium_until` (còn hạn thì cộng nối tiếp), trong cùng transaction với việc cập nhật đơn.
+- **Hai đường xác nhận:**
+  - **IPN** `GET /billing/vnpay/ipn`: VNPay gọi thẳng server. Không cần đăng nhập, luôn trả `{RspCode, Message}`.
+  - **Return** `GET /billing/vnpay/return`: khi trình duyệt quay về. Cần đăng nhập, chỉ trả đơn của chính user đó.
+  - Đơn chỉ được cập nhật khi `status = 'pending'`, nên IPN và return tới cùng lúc vẫn chỉ cộng Premium một lần.
+  - Khi dev, VNPay không gọi được IPN về localhost, nên return URL là đường xác nhận chính.
+- **Cấu hình:** chưa đặt `VNPAY_TMN_CODE` / `VNPAY_HASH_SECRET` thì checkout trả **503** `payment_unavailable`. Hiện đang dùng sandbox (`VNPAY_PAYMENT_URL` trong `wrangler.jsonc`).
+- **Tài khoản demo** có Premium 1 năm (`db:seed`).
+- **Test** (`test/billing.test.ts`):
+  - Dùng thử: heartbeat với nhịp gần / xa, tối đa 60 giây mỗi nhịp, không âm; gọi tính năng Premium cũng tính giờ.
+  - Quyền: 402 cho từng tính năng khi hết dùng thử; giới hạn 3 bộ; Premium hết hạn.
+  - Checkout: URL được ký đúng.
+  - IPN: thành công thì cộng đúng 30 ngày và chỉ một lần; mua tiếp thì cộng nối tiếp; chữ ký sai, dữ liệu bị sửa, sai số tiền, đơn không tồn tại; thanh toán thất bại.
+  - Return URL: xác nhận được khi IPN chưa tới; user khác nhận 404.
+
+## F17 — Độ khó của từ do AI chấm ✅
+
+Vì đã chốt SM-2 (không làm HLR), độ khó của từ được đưa thẳng vào SM-2 để từ khó được ôn dày hơn ngay từ đầu.
+
+- **Chấm điểm** (`src/services/difficulty.ts`): Gemini chấm mỗi từ `score` từ 1 (rất dễ) đến 10 (rất khó) đối với người Việt học tiếng Anh, kèm trình độ CEFR ước tính.
+  - Gọi theo lô 40 từ, `temperature 0`. Kết quả lưu vào `word_difficulty` (khóa là `word` đã chuẩn hóa + `language`) và **dùng chung** cho mọi người học, nên mỗi từ chỉ chấm một lần.
+  - Chạy nền bằng `waitUntil` sau khi thêm thẻ, nhập CSV hoặc thêm bộ thư viện: không làm chậm request và không tính vào quota AI.
+  - Lỗi thì bỏ qua; thẻ vẫn dùng SM-2 mặc định. Mỗi lần chấm đều ghi `ai_generation_logs` (task `difficulty`).
+  - Model đôi khi viết lại từ (vd bỏ dấu gạch), nên khi model trả đủ số từ thì ghép kết quả theo vị trí; nếu không thì ghép theo từ.
+  - `npm run db:score-difficulty` chấm bù các từ còn thiếu (trong cả `cards` và `library_cards`).
+- **Dùng trong SM-2:** lần ôn đầu tiên của thẻ bắt đầu với `EF₀ = clamp(2,5 − 0,1·(score − 5), 2,0, 2,9)` thay vì 2,5.
+  - Code ở `initialState()` trong `src/srs/sm2.ts`; giải thích ở [sm2.md](sm2.md) mục 4.
+  - Từ chưa có điểm thì dùng 2,5.
+- **Hiển thị:** `difficulty` và `wordLevel` trả kèm mỗi thẻ ở `GET /decks/:id/cards` (left join `word_difficulty`), để frontend hiện nhãn, lọc theo trình độ và sắp xếp theo độ khó.
+- **Test:**
+  - Unit: `initialState()`.
+  - `test/difficulty.test.ts`: thẻ mới được chấm nền và trả kèm độ khó; cả lô chỉ một lần gọi, không tính vào lượt AI, có log; từ khó bắt đầu với EF thấp hơn.
 
 ## F10 — Hoàn thiện
 

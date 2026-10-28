@@ -8,6 +8,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Môi trường',
     interests: ['society_environment', 'nature'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'pollution',
@@ -169,6 +170,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Công nghệ',
     interests: ['science_tech'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['device', 'noun', '/dɪˈvaɪs/', 'thiết bị', 'You can use the app on any device.'],
       ['software', 'noun', '/ˈsɔːftwer/', 'phần mềm', 'The company develops accounting software.'],
@@ -282,6 +284,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Giáo dục',
     interests: ['education'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'curriculum',
@@ -413,6 +416,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Khoa học',
     interests: ['science_tech', 'education'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'hypothesis',
@@ -586,6 +590,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Pháp luật',
     interests: ['society_environment'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'crime',
@@ -729,6 +734,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Y tế',
     interests: ['health'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'diagnosis',
@@ -908,6 +914,7 @@ export const b2: LibraryDeckData[] = [
     level: 'B2',
     topic: 'Tâm lý',
     interests: ['health', 'relationships'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'habit',

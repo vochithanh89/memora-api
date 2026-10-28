@@ -8,6 +8,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Công việc',
     interests: ['work_business'],
+    ageGroups: ['adults'],
     cards: [
       ['job', 'noun', '/dʒɑːb/', 'công việc', 'She got a new job at a tech company.'],
       ['career', 'noun', '/kəˈrɪr/', 'sự nghiệp', 'He wants a career in medicine.'],
@@ -91,6 +92,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Sức khỏe',
     interests: ['health'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['healthy', 'adjective', '/ˈhelθi/', 'khỏe mạnh', 'Eating fruit keeps you healthy.'],
       ['disease', 'noun', '/dɪˈziːz/', 'bệnh tật', 'Smoking can cause heart disease.'],
@@ -144,6 +146,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Cảm xúc',
     interests: ['relationships', 'health'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['angry', 'adjective', '/ˈæŋɡri/', 'tức giận', 'She was angry because he was late.'],
       [
@@ -221,6 +224,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Giao tiếp',
     interests: ['relationships'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'relationship',
@@ -388,6 +392,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Văn hóa',
     interests: ['culture_entertainment'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['audience', 'noun', '/ˈɔːdiəns/', 'khán giả', 'The audience laughed at every joke.'],
       [
@@ -549,6 +554,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Du lịch',
     interests: ['travel'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'accommodation',
@@ -710,6 +716,7 @@ export const b1: LibraryDeckData[] = [
     level: 'B1',
     topic: 'Cụm động từ',
     interests: ['idioms', 'daily_life'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['give up', 'phrasal verb', '/ɡɪv ʌp/', 'từ bỏ', "Don't give up, you're almost there!"],
       [

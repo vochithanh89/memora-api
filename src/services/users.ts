@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import { users } from '../db/schema'
+import { isPremiumSql, trialSecondsLeftSql } from './premium'
 
 /** Các cột được trả ra client. Không bao giờ trả `passwordHash` hay `abGroup` (A/B test phải ẩn). */
 export const publicUserColumns = {
@@ -22,6 +23,10 @@ export const publicUserColumns = {
   needsOnboarding: sql<boolean>`not exists (
     select 1 from learner_profiles where learner_profiles.user_id = "users"."id"
   )`.as('needs_onboarding'),
+  // Gói Premium (F16)
+  isPremium: isPremiumSql.as('is_premium'),
+  premiumUntil: users.premiumUntil,
+  trialSecondsLeft: trialSecondsLeftSql.as('trial_seconds_left'),
   createdAt: users.createdAt,
 }
 
@@ -35,6 +40,9 @@ export type PublicUser = {
   hasPassword: boolean
   googleLinked: boolean
   needsOnboarding: boolean
+  isPremium: boolean
+  premiumUntil: Date | null
+  trialSecondsLeft: number
   createdAt: Date
 }
 

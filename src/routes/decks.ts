@@ -9,6 +9,7 @@ import {
 } from '../lib/schemas'
 import { validate } from '../lib/validate'
 import { requireAuth } from '../middlewares/auth'
+import { requirePremium } from '../middlewares/premium'
 import { createCards, IMPORT_MAX_ROWS, importCards, listCards } from '../services/cards'
 import {
   createDeck,
@@ -17,6 +18,7 @@ import {
   listDecks,
   updateDeck,
 } from '../services/decks'
+import { scoreDeckInBackground } from '../services/difficulty'
 import { buildQuiz } from '../services/quiz'
 import { getStudyQueue } from '../services/study'
 
@@ -87,11 +89,16 @@ export const deckRoutes = new Hono<AppEnv>()
   })
   .post('/:id/cards', validate('json', cardsBody), async (c) => {
     const result = await createCards(c.var.db, c.var.userId, c.req.param('id'), c.req.valid('json'))
+    // F17: AI chấm độ khó các từ mới sau khi trả response
+    if (result.created.length > 0) {
+      scoreDeckInBackground(c.executionCtx, c.env, c.var.userId, c.req.param('id'))
+    }
     return c.json(result, 201)
   })
   .post('/:id/cards/import', validate('json', importBody), async (c) => {
     const { csv, dryRun } = c.req.valid('json')
     const result = await importCards(c.var.db, c.var.userId, c.req.param('id'), csv, dryRun)
+    if (!dryRun) scoreDeckInBackground(c.executionCtx, c.env, c.var.userId, c.req.param('id'))
     return c.json({ ...result, maxRows: IMPORT_MAX_ROWS }, dryRun ? 200 : 201)
   })
   // --- Học ---
@@ -100,6 +107,7 @@ export const deckRoutes = new Hono<AppEnv>()
     return c.json(await getStudyQueue(c.var.db, c.var.userId, c.req.param('id'), mode, limit))
   })
   // --- Trắc nghiệm (F11) ---
-  .get('/:id/quiz', validate('query', quizQuery), async (c) => {
+  // Trắc nghiệm là tính năng Premium (F16)
+  .get('/:id/quiz', requirePremium, validate('query', quizQuery), async (c) => {
     return c.json(await buildQuiz(c.var.db, c.var.userId, c.req.param('id'), c.req.valid('query')))
   })

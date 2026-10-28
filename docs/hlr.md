@@ -6,7 +6,7 @@ Tài liệu thiết kế cho phần nghiên cứu của đồ án: thay SM-2 b�
 - Schema và endpoint: [architecture.md](architecture.md).
 - Tài liệu gốc: B. Settles & B. Meeder, _A Trainable Spaced Repetition Model for Language Learning_, ACL 2016 (Duolingo).
 
-**Trạng thái:** chưa làm. Hiện mọi lượt ôn đều dùng SM-2 (`src/srs/sm2.ts`, mô tả ở [sm2.md](sm2.md)), nhưng đã ghi đủ dữ liệu cần cho HLR (mục 3).
+**Trạng thái: không làm (28/10, chốt dùng SM-2).** Mọi lượt ôn dùng SM-2 (`src/srs/sm2.ts`, mô tả ở [sm2.md](sm2.md)); độ khó của từ do AI chấm (F17) được đưa vào hệ số dễ ban đầu của SM-2. Tài liệu này giữ lại làm thiết kế cho hướng phát triển sau: `review_logs` vẫn ghi đủ dữ liệu cần cho HLR (mục 3).
 
 ---
 

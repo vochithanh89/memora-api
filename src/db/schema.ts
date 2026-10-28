@@ -46,8 +46,42 @@ export const users = pgTable('users', {
   level: text(),
   dailyNewLimit: smallint().notNull().default(20),
   abGroup: abGroup().notNull(),
+  // --- Gói Premium (F16) ---
+  // Hết hạn Premium; null = chưa từng mua. Mỗi lần thanh toán cộng thêm 30 ngày.
+  premiumUntil: timestamp({ withTimezone: true }),
+  // Số giây đã dùng thử Premium (tối đa 600 = 10 phút), cộng dồn theo nhịp heartbeat
+  trialUsedSeconds: integer().notNull().default(0),
+  trialBeatAt: timestamp({ withTimezone: true }),
   ...timestamps,
 })
+
+export const paymentStatus = pgEnum('payment_status', ['pending', 'paid', 'failed'])
+
+/** Giao dịch thanh toán (F16). Hiện chỉ VNPay; `txn_ref` là mã đơn gửi sang VNPay (vnp_TxnRef). */
+export const payments = pgTable(
+  'payments',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text().notNull().default('vnpay'),
+    txnRef: text().notNull().unique(),
+    // VND, không nhân 100 (VNPay nhận vnp_Amount = amount × 100)
+    amount: integer().notNull(),
+    // Số tháng Premium của gói
+    months: smallint().notNull().default(1),
+    status: paymentStatus().notNull().default('pending'),
+    // Thông tin VNPay trả về khi xác nhận (để đối soát)
+    responseCode: text(),
+    transactionNo: text(),
+    bankCode: text(),
+    payDate: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    paidAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.userId, t.createdAt)],
+)
 
 /**
  * Khảo sát ban đầu sau khi đăng ký / đăng nhập Google lần đầu. Chưa có dòng → cần khảo sát.
@@ -70,10 +104,30 @@ export const learnerProfiles = pgTable('learner_profiles', {
     .notNull()
     .default(sql`'{}'::text[]`),
   dailyMinutes: smallint(),
+  // Nhóm tuổi (AGE_GROUPS, F15); null khi chưa trả lời
+  ageGroup: text(),
   completedAt: timestamp({ withTimezone: true }),
   skippedAt: timestamp({ withTimezone: true }),
   ...timestamps,
 })
+
+/** Kết quả bài kiểm tra trình độ (F14), giữ mọi lần làm để làm dữ liệu */
+export const placementResults = pgTable(
+  'placement_results',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    level: text().notNull(),
+    correct: smallint().notNull(),
+    total: smallint().notNull(),
+    // Số câu đúng / tổng theo từng cấp: { "A1": [5, 5], "A2": [4, 5], … }
+    byLevel: jsonb().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId, t.createdAt)],
+)
 
 export const refreshTokens = pgTable(
   'refresh_tokens',
@@ -140,6 +194,11 @@ export const libraryDecks = pgTable(
     topic: text().notNull(),
     // Mã chủ đề quan tâm (INTERESTS trong src/lib/schemas.ts), dùng để gợi ý theo khảo sát
     interests: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    // Nhóm tuổi phù hợp (AGE_GROUPS, F15)
+    ageGroups: text()
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
@@ -265,7 +324,10 @@ export const wordDifficulty = pgTable(
   {
     word: text().notNull(),
     language: text().notNull(),
+    // Độ khó 1–10 với người Việt học tiếng Anh, do AI chấm (F17); quyết định hệ số dễ ban đầu SM-2
     score: smallint().notNull(),
+    // Cấp độ CEFR của từ (A1–C2), AI chấm cùng lúc; dùng để lọc / sắp xếp từ (F15)
+    cefrLevel: text(),
     model: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

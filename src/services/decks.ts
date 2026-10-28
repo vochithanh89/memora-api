@@ -3,6 +3,7 @@ import type { Db, Executor } from '../db/client'
 import { cards, decks, studyProgress } from '../db/schema'
 import { notFound } from '../lib/errors'
 import { isUuid } from '../lib/ids'
+import { assertCanCreateDeck } from './premium'
 
 export type DeckProgress = {
   /** Chưa học lần nào */
@@ -151,6 +152,7 @@ export async function getDeckWithProgress(
 export type DeckInput = { title: string; description: string | null; language?: string }
 
 export async function createDeck(db: Db, userId: string, input: DeckInput) {
+  await assertCanCreateDeck(db, userId)
   const [deck] = await db
     .insert(decks)
     .values({ userId, ...input })

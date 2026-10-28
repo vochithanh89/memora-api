@@ -67,8 +67,17 @@ Các giá trị Worker cần lúc chạy **không** nằm trong `wrangler.jsonc`
 | `GOOGLE_CLIENT_ID`     | Text   |          | Client ID của OAuth client Google                                                                                                  |
 | `GOOGLE_CLIENT_SECRET` | Secret |          | Client secret của OAuth client Google                                                                                              |
 | `LLM_API_KEY`          | Secret |          | API key Gemini (Google AI Studio). Trống thì tính năng AI (F6) báo "chưa được bật"; model đặt ở `LLM_MODEL` trong `wrangler.jsonc` |
+| `VNPAY_TMN_CODE`       | Text   |          | Mã website (TMN code) của VNPay. Trống thì nút thanh toán Premium (F16) bị khóa, checkout trả 503 `payment_unavailable`            |
+| `VNPAY_HASH_SECRET`    | Secret |          | Chuỗi bí mật ký dữ liệu (HMAC-SHA512) của VNPay                                                                                    |
 
 Secret cũng đặt được bằng CLI: `npx wrangler secret put JWT_SECRET`. Biến dạng Text thì đặt trên Dashboard.
+
+**VNPay (F16):**
+
+- Đang dùng **sandbox**: đăng ký tại https://sandbox.vnpayment.vn/devreg, TMN code và hash secret được gửi qua email. URL cổng thanh toán là `VNPAY_PAYMENT_URL` trong `wrangler.jsonc` (sandbox: `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`).
+- Trong trang quản trị merchant của VNPay, khai báo **IPN URL** `https://api.memora-2ba.workers.dev/v1/billing/vnpay/ipn`. Return URL không cần khai báo: API gửi kèm mỗi đơn (`APP_URL/billing/return`).
+- Thẻ test sandbox (ngân hàng NCB): `9704198526191432198`, tên `NGUYEN VAN A`, ngày phát hành `07/15`, OTP `123456`.
+- Lên thanh toán thật: đổi `VNPAY_PAYMENT_URL` sang `https://pay.vnpay.vn/vpcpay.html` và đặt TMN code / hash secret thật trên Dashboard.
 
 **Deploy không làm thay đổi các giá trị này:**
 

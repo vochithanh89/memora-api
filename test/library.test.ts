@@ -138,3 +138,37 @@ describe('POST /v1/library/:id/add', () => {
     expect((await listLibrary(alice))[0]!.addedDeckId).toBeNull()
   })
 })
+
+describe('age groups (F15)', () => {
+  it('filters the library by age group', async () => {
+    const { client } = await registerClient()
+    const res = await client.request('/v1/library?age=kids')
+    const items = ((await res.json()) as { items: { level: string; ageGroups: string[] }[] }).items
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every((d) => d.ageGroups.includes('kids'))).toBe(true)
+    // Bộ cho trẻ em chỉ ở A1–A2
+    expect(items.every((d) => ['A1', 'A2'].includes(d.level))).toBe(true)
+    expect((await client.request('/v1/library?age=seniors')).status).toBe(400)
+  })
+
+  it('recommends only decks for the age group given in the survey', async () => {
+    const { client } = await registerClient()
+    await client.request('/v1/me/learning-profile', {
+      method: 'PUT',
+      json: {
+        level: 'B2',
+        targetLevel: 'C1',
+        goals: ['work'],
+        interests: ['work_business'],
+        dailyMinutes: 10,
+        ageGroup: 'teens',
+      },
+    })
+    const res = await client.request('/v1/library/recommended?limit=12')
+    const items = ((await res.json()) as { items: { slug: string; ageGroups: string[] }[] }).items
+    expect(items.length).toBe(12)
+    expect(items.every((d) => d.ageGroups.includes('teens'))).toBe(true)
+    // Bộ "Công việc & sự nghiệp" dành cho người lớn: không gợi ý cho thiếu niên
+    expect(items.map((d) => d.slug)).not.toContain('b1-work-career')
+  })
+})

@@ -8,6 +8,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Kinh tế',
     interests: ['work_business'],
+    ageGroups: ['adults'],
     cards: [
       ['inflation', 'noun', '/ɪnˈfleɪʃən/', 'lạm phát', 'Inflation reduces the value of savings.'],
       [
@@ -139,6 +140,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Xã hội',
     interests: ['society_environment'],
+    ageGroups: ['adults'],
     cards: [
       [
         'government',
@@ -294,6 +296,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Lập luận',
     interests: ['education', 'work_business'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'assert',
@@ -473,6 +476,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Lãnh đạo',
     interests: ['work_business'],
+    ageGroups: ['adults'],
     cards: [
       [
         'delegate',
@@ -658,6 +662,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Đổi mới',
     interests: ['science_tech'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'iteration',
@@ -843,6 +848,7 @@ export const c1: LibraryDeckData[] = [
     level: 'C1',
     topic: 'Viết học thuật',
     interests: ['education'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'nevertheless',

@@ -3,6 +3,7 @@ import type { Db } from '../db/client'
 import { learnerProfiles, users } from '../db/schema'
 import {
   DAILY_MINUTES_TO_NEW_LIMIT,
+  type AgeGroup,
   type Interest,
   type LearningGoal,
   type Level,
@@ -15,6 +16,7 @@ const profileColumns = {
   goals: learnerProfiles.goals,
   interests: learnerProfiles.interests,
   dailyMinutes: learnerProfiles.dailyMinutes,
+  ageGroup: learnerProfiles.ageGroup,
   completedAt: learnerProfiles.completedAt,
   skippedAt: learnerProfiles.skippedAt,
 }
@@ -25,6 +27,7 @@ export type LearnerProfile = {
   goals: string[]
   interests: string[]
   dailyMinutes: number | null
+  ageGroup: string | null
   completedAt: Date | null
   skippedAt: Date | null
 }
@@ -35,6 +38,8 @@ export type LearnerProfileInput = {
   goals: LearningGoal[]
   interests: Interest[]
   dailyMinutes: keyof typeof DAILY_MINUTES_TO_NEW_LIMIT
+  /** Nhóm tuổi (F15); không bắt buộc */
+  ageGroup?: AgeGroup | null
 }
 
 export async function getLearnerProfile(db: Db, userId: string): Promise<LearnerProfile | null> {

@@ -6,11 +6,13 @@ import { dbMiddleware } from './middlewares/db'
 import { errorHandler, notFoundHandler } from './middlewares/error'
 import { aiRoutes } from './routes/ai'
 import { authRoutes } from './routes/auth'
+import { billingRoutes } from './routes/billing'
 import { cardRoutes } from './routes/cards'
 import { deckRoutes } from './routes/decks'
 import { healthRoutes } from './routes/health'
 import { libraryRoutes } from './routes/library'
 import { meRoutes } from './routes/me'
+import { placementRoutes } from './routes/placement'
 import { reviewRoutes } from './routes/reviews'
 import { statsRoutes } from './routes/stats'
 
@@ -25,6 +27,8 @@ const v1 = new Hono<AppEnv>()
   .route('/reviews', reviewRoutes)
   .route('/stats', statsRoutes)
   .route('/ai', aiRoutes)
+  .route('/placement-test', placementRoutes)
+  .route('/billing', billingRoutes)
 
 export const app = new Hono<AppEnv>()
   .use(requestId())

@@ -33,6 +33,9 @@ export default defineConfig({
           EMAIL_FROM: 'Memora Test <test@memora.local>',
           GOOGLE_CLIENT_ID: 'test-google-client-id',
           GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
+          // Test tự ký dữ liệu VNPay bằng secret này (test/billing.test.ts)
+          VNPAY_TMN_CODE: 'TESTTMN1',
+          VNPAY_HASH_SECRET: 'test-vnpay-secret',
         },
       },
     }),

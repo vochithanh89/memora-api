@@ -29,6 +29,20 @@ export function mockGemini(handler: GeminiHandler) {
   geminiHandler = handler
 }
 
+/** Request chấm độ khó (F17): prompt là danh sách "- từ" */
+export const isDifficultyCall = (call: GeminiCall) =>
+  JSON.stringify(call.body).includes('You rate English vocabulary')
+
+/** Kết quả chấm độ khó giả cho mọi từ trong prompt */
+export function difficultyItems(call: GeminiCall, score: number, level: string) {
+  const prompt = call.body.contents[0]!.parts[0]!.text
+  return prompt
+    .split('\n')
+    .map((line) => line.replace(/^- /, '').trim())
+    .filter(Boolean)
+    .map((word) => ({ word, score, level }))
+}
+
 /** Phản hồi thành công của Gemini chứa `output` dưới dạng chuỗi JSON (như responseMimeType JSON). */
 export function geminiJson(output: unknown) {
   const text = typeof output === 'string' ? output : JSON.stringify(output)
@@ -61,8 +75,10 @@ export function installFetchFakes() {
         body: (await request.json()) as GeminiRequestBody,
       }
       geminiCalls.push(call)
-      if (!geminiHandler) return new Response('no handler', { status: 500 })
-      return geminiHandler(call)
+      if (geminiHandler) return geminiHandler(call)
+      // Chấm độ khó (F17) chạy nền sau mỗi lần thêm thẻ: mặc định mọi từ 5 điểm, cấp B1
+      if (isDifficultyCall(call)) return geminiJson({ items: difficultyItems(call, 5, 'B1') })
+      return new Response('no handler', { status: 500 })
     }
 
     return realFetch(input, init)

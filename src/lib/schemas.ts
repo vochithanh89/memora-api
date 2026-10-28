@@ -54,6 +54,10 @@ export const INTERESTS = [
 ] as const
 export type Interest = (typeof INTERESTS)[number]
 
+/** Nhóm tuổi (F15): trẻ em 6–11, thiếu niên 12–17, người lớn 18+. Bộ thư viện gắn một hoặc nhiều nhóm. */
+export const AGE_GROUPS = ['kids', 'teens', 'adults'] as const
+export type AgeGroup = (typeof AGE_GROUPS)[number]
+
 /** Số phút học mỗi ngày → số từ mới mỗi ngày (`users.daily_new_limit`) */
 export const DAILY_MINUTES_TO_NEW_LIMIT = { 5: 5, 10: 10, 20: 20, 30: 30 } as const
 export const DAILY_MINUTES = [5, 10, 20, 30] as const

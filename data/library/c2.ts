@@ -8,6 +8,7 @@ export const c2: LibraryDeckData[] = [
     level: 'C2',
     topic: 'Học thuật',
     interests: ['education'],
+    ageGroups: ['adults'],
     cards: [
       [
         'ubiquitous',
@@ -158,6 +159,7 @@ export const c2: LibraryDeckData[] = [
     level: 'C2',
     topic: 'Thành ngữ',
     interests: ['idioms'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'a blessing in disguise',
@@ -309,6 +311,7 @@ export const c2: LibraryDeckData[] = [
     level: 'C2',
     topic: 'Miêu tả',
     interests: ['culture_entertainment', 'education'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       [
         'sardonic',
@@ -495,6 +498,7 @@ export const c2: LibraryDeckData[] = [
     level: 'C2',
     topic: 'Thành ngữ',
     interests: ['idioms', 'work_business'],
+    ageGroups: ['adults'],
     cards: [
       [
         'back to the drawing board',
@@ -680,6 +684,7 @@ export const c2: LibraryDeckData[] = [
     level: 'C2',
     topic: 'Văn phong trang trọng',
     interests: ['education', 'work_business'],
+    ageGroups: ['adults'],
     cards: [
       [
         'ameliorate',

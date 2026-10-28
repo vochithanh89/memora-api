@@ -1,0 +1,1 @@
+ALTER TABLE "word_difficulty" ADD COLUMN "cefr_level" text;

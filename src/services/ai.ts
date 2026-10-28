@@ -1,4 +1,4 @@
-import { and, count, eq, gte } from 'drizzle-orm'
+import { and, count, eq, gte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { generateJson, LlmError, type GeminiSchema, type LlmRequest } from '../ai/llm-client'
 import type { Db } from '../db/client'
@@ -33,6 +33,8 @@ export async function getAiQuota(db: Db, userId: string) {
       and(
         eq(aiGenerationLogs.userId, userId),
         eq(aiGenerationLogs.status, 'success'),
+        // Chấm độ khó (F17) là việc nền của hệ thống, không tính vào lượt của người dùng
+        inArray(aiGenerationLogs.task, ['autofill', 'text_to_deck']),
         gte(aiGenerationLogs.createdAt, startOfLocalDay(new Date(), user.timezone)),
       ),
     )

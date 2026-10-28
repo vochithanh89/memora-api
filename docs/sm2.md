@@ -1,6 +1,6 @@
 # Lịch ôn SM-2 (thuật toán hiện tại)
 
-Mô tả thuật toán **SM-2** đang dùng để hẹn lịch ôn trong Memora (F5). Đây là thuật toán nền (baseline) mà HLR (F7, xem [hlr.md](hlr.md)) sẽ so sánh và thay thế cho nhóm người học `adaptive`.
+Mô tả thuật toán **SM-2** dùng để hẹn lịch ôn trong Memora (F5). Nhóm đã chốt dùng SM-2 cho mọi người học (HLR — F7, [hlr.md](hlr.md) — không làm), kèm một bổ sung: hệ số dễ ban đầu của mỗi thẻ lấy theo độ khó của từ do AI chấm (F17, mục 4).
 
 - Code: [`src/srs/sm2.ts`](../src/srs/sm2.ts) (hàm thuần), [`src/srs/time.ts`](../src/srs/time.ts) (mốc ngày theo múi giờ), [`src/services/study.ts`](../src/services/study.ts) (`POST /reviews`, hàng đợi học).
 - Tài liệu gốc: P. Woźniak, _Optimization of learning_ (1990), thuật toán SuperMemo 2.
@@ -19,7 +19,7 @@ Lưu trong `study_progress`, một dòng cho mỗi cặp (người học, thẻ)
 
 | Cột                | Ký hiệu | Mặc định | Ý nghĩa                                                                      |
 | ------------------ | ------- | -------- | ---------------------------------------------------------------------------- |
-| `ease_factor`      | `EF`    | 2,5      | Hệ số dễ. Càng lớn thì khoảng ôn giãn càng nhanh. Không nhỏ hơn 1,3.         |
+| `ease_factor`      | `EF`    | 2,5 \*   | Hệ số dễ. Càng lớn thì khoảng ôn giãn càng nhanh. Không nhỏ hơn 1,3.         |
 | `interval_days`    | `I`     | 0        | Khoảng cách (ngày) tới lần ôn tiếp theo. 0 = đang học lại trong ngày.        |
 | `repetitions`      | `n`     | 0        | Số lần nhớ **liên tiếp** tính theo SM-2 (về 0 khi quên).                     |
 | `due_at`           |         |          | Thời điểm đến hạn ôn (mục 5).                                                |
@@ -75,6 +75,23 @@ Sau mỗi lượt ôn có điểm `q` (hàm `nextSm2(state, q)`):
 | `EF' − EF` | +0,1 | 0   | −0,14 | −0,54    |
 
 Nhớ nhanh làm thẻ "dễ" hơn; nhớ chậm hoặc quên làm thẻ "khó" hơn, các lần sau giãn chậm hơn.
+
+### Hệ số dễ ban đầu theo độ khó của từ (F17)
+
+SM-2 gốc cho mọi thẻ bắt đầu với `EF = 2,5`, nên phải quên vài lần thì thẻ khó mới được ôn dày hơn. Memora lấy `EF` ban đầu (\* ở mục 2) từ độ khó AI chấm cho từ đó (`word_difficulty.score`, 1 = rất dễ, 10 = rất khó):
+
+```
+(6)  EF₀ = clamp( 2,5 − 0,1 · (s − 5) ,  2,0 ,  2,9 )      s = độ khó 1–10
+     Chưa có độ khó (AI chưa chấm xong hoặc lỗi):  EF₀ = 2,5
+```
+
+| Độ khó `s` | 1 – 2     | 3   | 5   | 7   | 9 – 10    |
+| ---------- | --------- | --- | --- | --- | --------- |
+| `EF₀`      | 2,9 – 2,8 | 2,7 | 2,5 | 2,3 | 2,1 – 2,0 |
+
+- Chỉ áp dụng cho **lần ôn đầu tiên** của thẻ (chưa có dòng `study_progress`): `prev ?? initialState(difficulty)` trong `submitReview()`. Các lần sau `EF` thay đổi theo công thức (1) như bình thường.
+- Vì `I` chỉ nhân với `EF` từ lần nhớ thứ 3 (công thức 5), độ khó ảnh hưởng từ khoảng ôn thứ 3 trở đi. Ví dụ nhớ đều đặn với `q = 4`: từ dễ (`s = 2`, EF 2,8) ôn sau 1 → 6 → 17 ngày; từ khó (`s = 9`, EF 2,1) ôn sau 1 → 6 → 13 ngày.
+- Khoảng `[2,0; 2,9]` giữ thay đổi ở mức vừa phải: độ khó là ước tính của AI, kết quả ôn thật của người học vẫn là yếu tố quyết định.
 
 ## 5. Tính thời điểm đến hạn
 
@@ -132,17 +149,18 @@ Frontend hiển thị ba trạng thái (`cardStatus()` trong `src/services/cards
 | Học lại sau khi quên | Ôn lại trong buổi học cho tới khi đạt `q ≥ 4` | Hẹn lại sau 10 phút; nhớ được thì bắt đầu lại từ `I = 1` ngày   |
 | Mốc đến hạn          | Theo số ngày                                  | 0 giờ sáng theo múi giờ người học (mục 5)                       |
 | Giới hạn thẻ mới     | Không có                                      | `daily_new_limit` mỗi ngày                                      |
+| `EF` ban đầu         | 2,5 cho mọi thẻ                               | 2,0 – 2,9 theo độ khó AI chấm (mục 4, F17)                      |
 
 Việc giảm `EF` khi quên giống cách làm của nhiều ứng dụng hiện đại (vd Anki giảm hệ số dễ khi trả lời "Again"): thẻ hay quên sẽ được ôn dày hơn về sau. Nhưng thẻ quên nhiều lần sẽ nhanh chạm `EF = 1,3` và giãn rất chậm (vòng lặp "ease hell"); đây là một hạn chế cần ghi nhận khi so sánh với HLR.
 
-## 10. Hạn chế (lý do làm HLR)
+## 10. Hạn chế
 
 - **Công thức cố định:** các hằng số (1, 6 ngày, 2,5, 0,1, 0,08, 0,02) do tác giả chọn năm 1990, không điều chỉnh theo dữ liệu hay theo từng người học.
 - **Không dự đoán xác suất nhớ:** không biết người học còn nhớ bao nhiêu phần trăm ở thời điểm bất kỳ, nên không hiển thị được "khả năng nhớ", và muốn so sánh với HLR phải quy đổi (`p̂ = 0,9^(Δ/I)`, xem [hlr.md](hlr.md) mục 7).
 - **Chỉ dùng điểm của lượt ôn gần nhất** để cập nhật: không tận dụng toàn bộ lịch sử (tổng số lần nhớ / quên, độ khó của từ).
 - **Ôn muộn không được tính:** người học ôn trễ hạn 10 ngày mà vẫn nhớ thì SM-2 vẫn nhân từ `I` cũ, không ghi nhận trí nhớ bền hơn dự kiến.
 
-HLR khắc phục các điểm trên bằng cách học trọng số từ `review_logs` và dự đoán trực tiếp xác suất nhớ.
+Độ khó do AI chấm (F17) bù một phần cho điểm thứ ba: thẻ khó được ôn dày hơn ngay từ đầu. HLR ([hlr.md](hlr.md)) khắc phục được cả bốn điểm bằng cách học trọng số từ `review_logs` và dự đoán trực tiếp xác suất nhớ, nhưng không làm trong đồ án này; đó là hướng phát triển sau.
 
 ## 11. Dữ liệu ghi lại cho HLR
 
@@ -156,5 +174,8 @@ Unit test trong `test/units.test.ts`:
 - Chuỗi khoảng cách 1 → 6 → `round(I·EF)`; `EF` không nhỏ hơn 1,3.
 - Quên thì `n` và `I` về 0, hẹn lại sau 10 phút.
 - Đến hạn là 0 giờ sáng theo múi giờ (Việt Nam, học lúc 0:30, New York có đổi giờ mùa hè, Tokyo).
+- `EF` ban đầu theo độ khó (`initialState`).
+
+Test API `test/difficulty.test.ts` kiểm tra từ khó bắt đầu với `EF` thấp hơn.
 
 Test API trong `test/study.test.ts` kiểm tra `POST /reviews` ghi đúng trạng thái, `due_at` và chống ghi trùng.

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../env'
 import { getRefreshToken } from '../lib/cookies'
 import {
+  AGE_GROUPS,
   DAILY_MINUTES,
   INTERESTS,
   LEARNING_GOALS,
@@ -20,6 +21,7 @@ import {
   saveLearnerProfile,
   skipLearnerProfile,
 } from '../services/learner-profile'
+import { recordTrialUsage } from '../services/premium'
 import { getUserById, updateProfile } from '../services/users'
 
 const profilePatch = z
@@ -53,6 +55,7 @@ const learnerProfileBody = z
     goals: codeList(LEARNING_GOALS),
     interests: codeList(INTERESTS),
     dailyMinutes: z.literal(DAILY_MINUTES),
+    ageGroup: z.enum(AGE_GROUPS).nullable().optional(),
   })
   .refine((body) => LEVELS.indexOf(body.targetLevel) >= LEVELS.indexOf(body.level), {
     message: 'Target level must not be below the current level',
@@ -81,6 +84,10 @@ export const meRoutes = new Hono<AppEnv>()
   .post('/learning-profile/skip', async (c) => {
     await skipLearnerProfile(c.var.db, c.var.userId)
     return c.body(null, 204)
+  })
+  // Frontend gửi mỗi 30 giây khi đang mở app trong lúc dùng thử Premium (F16)
+  .post('/trial/heartbeat', async (c) => {
+    return c.json(await recordTrialUsage(c.var.db, c.var.userId))
   })
   .post('/password', validate('json', passwordBody), async (c) => {
     await changePassword(c.var.db, c.var.userId, {

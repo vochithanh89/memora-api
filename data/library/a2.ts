@@ -8,6 +8,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Mua sắm',
     interests: ['daily_life'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['buy', 'verb', '/baɪ/', 'mua', 'I want to buy a new phone.'],
       ['sell', 'verb', '/sel/', 'bán', 'They sell fresh fruit at the market.'],
@@ -55,6 +56,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Du lịch',
     interests: ['travel'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['travel', 'verb', '/ˈtrævəl/', 'đi du lịch', 'I love to travel with my friends.'],
       ['trip', 'noun', '/trɪp/', 'chuyến đi', 'We had a great trip to Da Lat.'],
@@ -102,6 +104,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Nơi ở',
     interests: ['daily_life'],
+    ageGroups: ['kids', 'teens', 'adults'],
     cards: [
       ['apartment', 'noun', '/əˈpɑːrtmənt/', 'căn hộ', 'They live in a small apartment.'],
       ['kitchen', 'noun', '/ˈkɪtʃən/', 'nhà bếp', 'The kitchen is next to the living room.'],
@@ -161,6 +164,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Thời tiết',
     interests: ['nature', 'daily_life'],
+    ageGroups: ['kids', 'teens', 'adults'],
     cards: [
       ['weather', 'noun', '/ˈweðər/', 'thời tiết', 'What is the weather like today?'],
       ['season', 'noun', '/ˈsiːzən/', 'mùa', 'Summer is my favorite season.'],
@@ -202,6 +206,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Giải trí',
     interests: ['culture_entertainment', 'daily_life'],
+    ageGroups: ['kids', 'teens', 'adults'],
     cards: [
       ['hobby', 'noun', '/ˈhɑːbi/', 'sở thích', 'My hobby is taking photos.'],
       ['free time', 'noun', '/ˌfriː ˈtaɪm/', 'thời gian rảnh', 'What do you do in your free time?'],
@@ -243,6 +248,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Ăn uống',
     interests: ['food'],
+    ageGroups: ['kids', 'teens', 'adults'],
     cards: [
       ['menu', 'noun', '/ˈmenjuː/', 'thực đơn', 'Can I see the menu, please?'],
       [
@@ -290,6 +296,7 @@ export const a2: LibraryDeckData[] = [
     level: 'A2',
     topic: 'Ngữ pháp',
     interests: ['daily_life'],
+    ageGroups: ['teens', 'adults'],
     cards: [
       ['borrow', 'verb', '/ˈbɑːroʊ/', 'mượn, vay', 'Can I borrow your pen?'],
       ['lend', 'verb', '/lend/', 'cho mượn, cho vay', 'She lent me her notes.'],

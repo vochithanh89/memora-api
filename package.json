@@ -16,7 +16,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:library": "tsx scripts/seed-library.ts",
-    "db:check-library": "tsx scripts/seed-library.ts --check"
+    "db:check-library": "tsx scripts/seed-library.ts --check",
+    "db:score-difficulty": "tsx scripts/score-difficulty.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",

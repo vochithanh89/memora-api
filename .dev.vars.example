@@ -16,3 +16,9 @@ EMAIL_FROM=Memora <onboarding@resend.dev>
 # Authorized redirect URI: http://localhost:4321/api/v1/auth/google/callback
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+
+# VNPay sandbox (F16): đăng ký tại https://sandbox.vnpayment.vn/devreg → nhận TMN code và hash
+# secret qua email. Để trống thì nút thanh toán báo "chưa được bật".
+# Thẻ test (NCB): 9704198526191432198 / NGUYEN VAN A / 07/15 / OTP 123456
+VNPAY_TMN_CODE=
+VNPAY_HASH_SECRET=

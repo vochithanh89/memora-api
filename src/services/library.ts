@@ -16,6 +16,7 @@ const libraryDeckColumns = {
   level: libraryDecks.level,
   topic: libraryDecks.topic,
   interests: libraryDecks.interests,
+  ageGroups: libraryDecks.ageGroups,
   language: libraryDecks.language,
   cardCount: libraryDecks.cardCount,
 }
@@ -38,9 +39,15 @@ const sampleWordsSql = sql<string[]>`array(
   order by ${libraryCards.position} limit ${SAMPLE_WORDS}
 )`
 
-export async function listLibrary(db: Db, userId: string, opts: { level?: string; q?: string }) {
+export async function listLibrary(
+  db: Db,
+  userId: string,
+  opts: { level?: string; age?: string; q?: string },
+) {
   const conditions: SQL[] = []
   if (opts.level) conditions.push(eq(libraryDecks.level, opts.level))
+  // Bộ phù hợp nhóm tuổi (F15)
+  if (opts.age) conditions.push(sql`${opts.age} = any(${libraryDecks.ageGroups})`)
   if (opts.q) {
     const pattern = `%${opts.q.replace(/[\\%_]/g, '\\$&')}%`
     conditions.push(or(ilike(libraryDecks.title, pattern), ilike(libraryDecks.topic, pattern))!)
@@ -81,6 +88,7 @@ export async function recommendLibrary(db: Db, userId: string, limit: number) {
       level: users.level,
       goals: learnerProfiles.goals,
       interests: learnerProfiles.interests,
+      ageGroup: learnerProfiles.ageGroup,
     })
     .from(users)
     .leftJoin(learnerProfiles, eq(learnerProfiles.userId, users.id))
@@ -112,10 +120,14 @@ export async function recommendLibrary(db: Db, userId: string, limit: number) {
     })
     .from(libraryDecks)
     .where(
-      sql`not exists (
-      select 1 from ${decks}
-      where ${decks.sourceLibraryDeckId} = "library_decks"."id" and ${decks.userId} = ${userId}
-    )`,
+      and(
+        sql`not exists (
+          select 1 from ${decks}
+          where ${decks.sourceLibraryDeckId} = "library_decks"."id" and ${decks.userId} = ${userId}
+        )`,
+        // Chỉ gợi ý bộ hợp nhóm tuổi khai báo trong khảo sát (F15)
+        row?.ageGroup ? sql`${row.ageGroup} = any(${libraryDecks.ageGroups})` : undefined,
+      ),
     )
     .orderBy(score, asc(libraryDecks.sortOrder))
     .limit(limit)

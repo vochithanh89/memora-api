@@ -1,16 +1,16 @@
 # memora-api
 
-Backend cho Memora — ứng dụng flashcard học từ vựng, có AI sinh nội dung và lịch ôn tập thích ứng (SM-2 → Half-Life Regression).
+Backend cho Memora — ứng dụng flashcard học từ vựng, có AI sinh nội dung, lịch ôn SM-2 (độ khó của từ do AI chấm) và gói Premium thanh toán qua VNPay.
 
 Stack: Hono · Cloudflare Workers · PostgreSQL qua Hyperdrive (driver `pg`) · Drizzle ORM · zod · Vitest (`@cloudflare/vitest-pool-workers`).
 
 ## Tài liệu
 
 - [docs/architecture.md](docs/architecture.md) — quyết định kỹ thuật, cấu trúc thư mục, schema DB, danh sách endpoint.
-- [docs/features.md](docs/features.md) — chức năng F0–F13, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
+- [docs/features.md](docs/features.md) — chức năng F0–F17, việc cần làm, tiêu chí hoàn thành, lịch theo tuần.
 - [docs/deploy.md](docs/deploy.md) — CI/CD, thiết lập Hyperdrive / secrets, phát hành production.
-- [docs/sm2.md](docs/sm2.md) — thuật toán SM-2 đang dùng: chấm điểm, công thức, mốc đến hạn, hàng đợi học, khác biệt với SM-2 gốc.
-- [docs/hlr.md](docs/hlr.md) — thiết kế Half-Life Regression (F7) và đánh giá A/B (F8): feature, huấn luyện, dùng model khi ôn, GitHub Actions.
+- [docs/sm2.md](docs/sm2.md) — thuật toán SM-2 đang dùng: chấm điểm, công thức, EF ban đầu theo độ khó, mốc đến hạn, hàng đợi học, khác biệt với SM-2 gốc.
+- [docs/hlr.md](docs/hlr.md) — thiết kế Half-Life Regression (F7) và đánh giá A/B (F8). **Không làm** (đã chốt SM-2), giữ làm hướng phát triển.
 
 Trước khi làm một chức năng, đọc mục tương ứng trong `docs/features.md`. Nếu có thay đổi schema hoặc endpoint thì cập nhật `docs/architecture.md` trong cùng thay đổi đó. Làm xong một chức năng (code, test, cập nhật tài liệu) thì thêm ✅ vào tiêu đề mục đó trong `docs/features.md` của **cả hai** repo.
 
@@ -27,6 +27,7 @@ Workspace gốc gọi các script bên dưới theo đúng tên, nên không đ�
 | `npm run db:seed`                                 | `tsx scripts/seed.ts` — thư viện bộ từ mẫu + tài khoản demo                   |
 | `npm run db:seed:library`                         | Chỉ seed thư viện bộ từ mẫu (`data/library`); CI chạy khi deploy              |
 | `npm run db:check-library`                        | Kiểm tra dữ liệu `data/library` (không cần DB), in số bộ / số từ mỗi trình độ |
+| `npm run db:score-difficulty`                     | AI chấm bù độ khó cho các từ chưa có trong `word_difficulty` (F17)            |
 | `npm run db:studio`                               | Drizzle Studio xem dữ liệu                                                    |
 | `npm run cf-typegen`                              | `wrangler types` — chạy lại sau khi sửa `wrangler.jsonc` hoặc `.dev.vars`     |
 | `npm run deploy`                                  | `wrangler deploy` (bình thường deploy qua CI)                                 |
@@ -41,12 +42,13 @@ Chạy local:
   - `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`: `wrangler dev` tự đọc biến này.
   - `TEST_DATABASE_URL`: cho test.
 - **`.dev.vars`** (chép từ `.dev.vars.example`) chứa:
-  - Secrets: `JWT_SECRET`, `LLM_API_KEY`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`.
-  - Trên production (Worker `api`, không có staging), các giá trị này (cùng `APP_URL`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`) đặt trên Cloudflare Dashboard, không nằm trong `wrangler.jsonc` hay GitHub; `keep_vars: true` giữ chúng khi deploy. Thêm biến runtime mới thì cập nhật `.dev.vars.example`, bảng ở `docs/deploy.md` (bước 7) và `REQUIRED_CONFIG` trong `src/routes/health.ts` nếu bắt buộc.
+  - Secrets: `JWT_SECRET`, `LLM_API_KEY`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`, `VNPAY_HASH_SECRET`.
+  - Trên production (Worker `api`, không có staging), các giá trị này (cùng `APP_URL`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`, `VNPAY_TMN_CODE`) đặt trên Cloudflare Dashboard, không nằm trong `wrangler.jsonc` hay GitHub; `keep_vars: true` giữ chúng khi deploy. Thêm biến runtime mới thì cập nhật `.dev.vars.example`, bảng ở `docs/deploy.md` (bước 7) và `REQUIRED_CONFIG` trong `src/routes/health.ts` nếu bắt buộc.
   - Biến ghi đè `wrangler.jsonc` khi dev: `APP_URL=http://localhost:4321`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`.
 - **Email khi dev:** mọi email (xác thực, đặt lại mật khẩu) đều được **in ra console** của `npm run dev`, lấy link ở đó. Nếu chưa verify domain trên Resend thì chỉ gửi thật được tới email chủ tài khoản Resend.
 - **Đăng nhập Google khi dev:** cần `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` và redirect URI `http://localhost:4321/api/v1/auth/google/callback` trong Google Cloud Console (xem `docs/deploy.md`). Còn trống thì nút Google chỉ báo "chưa được bật".
-- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234` (đã xác thực email, đã làm khảo sát, có sẵn 30 ngày lịch sử ôn mô phỏng bằng SM-2 thật — `scripts/lib/simulate-history.ts`).
+- **Tài khoản demo** sau khi chạy `db:seed`: `demo@memora.local` / `demo1234` (đã xác thực email, đã làm khảo sát, Premium 1 năm, có sẵn 30 ngày lịch sử ôn mô phỏng bằng SM-2 thật — `scripts/lib/simulate-history.ts`).
+- **VNPay khi dev:** cần `VNPAY_TMN_CODE` / `VNPAY_HASH_SECRET` sandbox (đăng ký ở sandbox.vnpayment.vn, xem `docs/deploy.md`). Còn trống thì nút thanh toán báo "chưa được bật". VNPay không gọi được IPN về localhost: đơn được xác nhận khi trình duyệt quay về `/billing/return`.
 - **Test:**
   - Chạy trong workerd, dùng DB `memora_test`.
   - `test/global-setup.ts` tự apply migration trước khi chạy.
@@ -55,6 +57,7 @@ Chạy local:
   - Dịch vụ ngoài được giả lập trong `test/fakes.ts` bằng cách chặn `fetch` (worker chạy chung isolate với test): email gửi tới Resend vào mảng `sentEmails` (lấy token bằng `lastEmailToken()`); token endpoint của Google trả theo `mockGoogleToken()`.
   - Email trong test luôn sinh ngẫu nhiên (`uniqueEmail()`), không cần dọn DB giữa các test.
   - Helper cho F3–F5: `createDeck()`, `addCards()`, `review()`. Muốn thẻ đến hạn ngay thì sửa `study_progress.due_at` qua `testDb()`.
+  - User mới còn 10 phút dùng thử nên dùng được mọi tính năng Premium. Muốn thử gói miễn phí thì đặt `users.trial_used_seconds = 600` qua `testDb()`. Dữ liệu VNPay gửi về được ký bằng `hmacSha512(secret, signData(params))` với secret test trong `vitest.config.ts` (xem `test/billing.test.ts`).
   - `testTimeout` là 20s: test đầu tiên của mỗi file chậm vì khởi động worker cộng với băm PBKDF2, trong lúc nhiều file chạy song song.
   - Hàm thuần (`src/srs/*`, `src/lib/csv.ts`, `computeStreak`) có unit test trong `test/units.test.ts`.
   - `vitest.config.ts` alias `pg-protocol` và `pg-cloudflare` sang bản CJS/workerd, vì module runner của vitest không tự resolve đúng như wrangler.
@@ -92,9 +95,10 @@ Chạy local:
   - Dữ liệu nằm trong `data/library/*.ts`, không sửa trực tiếp trong DB. Sửa xong chạy `npm run db:check-library` (kiểm tra bằng `validateLibrary()`) rồi `npm run db:seed:library`.
   - `slug` là khóa ổn định: đổi slug nghĩa là xóa bộ cũ và tạo bộ mới.
   - "Thêm" là **sao chép** thành deck riêng (`decks.source_library_deck_id`). Không để user học trực tiếp trên `library_cards`.
+  - Mỗi bộ phải có `ageGroups` (F15) ngoài `interests`.
 - **Khảo sát ban đầu (F13):**
   - Kết quả lưu ở `learner_profiles`; `needsOnboarding` (trong `publicUserColumns`) = chưa có dòng nào.
-  - Mã mục tiêu / chủ đề / số phút nằm ở `src/lib/schemas.ts`: chỉ thêm, không đổi tên. Thêm mã thì cập nhật nhãn ở frontend (`src/lib/onboarding.ts`), và gắn chủ đề mới cho bộ thư viện phù hợp (`interests` trong `data/library`).
+  - Mã mục tiêu / chủ đề / số phút / nhóm tuổi (`AGE_GROUPS`, F15) nằm ở `src/lib/schemas.ts`: chỉ thêm, không đổi tên. Thêm mã thì cập nhật nhãn ở frontend (`src/lib/onboarding.ts`), và gắn chủ đề mới cho bộ thư viện phù hợp (`interests` trong `data/library`).
 - **Tiến độ:**
   - Trạng thái của thẻ lấy từ `study_progress`: chưa có dòng → `new`; `streak = 0` → `learning` (chưa nhớ); `streak ≥ 1` → `mastered` (đã nhớ). Dùng `cardStatus()`.
   - Mọi số liệu tổng hợp tính bằng SQL aggregate, không tính trong JS.
@@ -108,7 +112,13 @@ Chạy local:
   - Model đặt ở `LLM_MODEL` (`wrangler.jsonc`), key là secret `LLM_API_KEY`. Đầu ra luôn có `responseSchema` + schema zod.
   - Luôn tra `ai_cache` và kiểm tra quota trước khi gọi.
   - Luôn ghi `ai_generation_logs`.
-  - Test giả lập Gemini bằng `mockGemini()` / `geminiJson()` trong `test/fakes.ts`; vitest dùng key giả `test-llm-key`.
+  - Test giả lập Gemini bằng `mockGemini()` / `geminiJson()` trong `test/fakes.ts`; vitest dùng key giả `test-llm-key`. Fake mặc định trả lời các lượt chấm độ khó (score 5, B1) để test khác không phải lo.
+  - Ngoại lệ: chấm độ khó (F17, `src/services/difficulty.ts`) gọi `generateJson()` trực tiếp, chạy nền bằng `waitUntil`, không tính quota của user (dữ liệu dùng chung, mỗi từ chấm một lần), nhưng vẫn ghi `ai_generation_logs`. Việc chạy nền phải tự tạo DB client riêng, vì client của request đã đóng.
+- **Độ khó của từ (F17):** `word_difficulty` dùng chung mọi user, khóa theo `word_normalized` + `language`; join bằng `difficultyJoin`. Thêm đường tạo thẻ mới thì gọi `scoreDeckInBackground()`. Lần ôn đầu của thẻ dùng `initialState(difficulty)` (EF ban đầu theo độ khó, `docs/sm2.md` mục 4).
+- **Premium (F16):**
+  - Tính năng Premium dùng middleware `requirePremium` (sau `requireAuth`); không đủ quyền trả **402** `premium_required`. Danh sách tính năng nào là Premium ở `docs/features.md` mục F16; thêm / bỏ thì cập nhật cả frontend (`PremiumGate`, `lib/plan.ts`).
+  - Quyền và dùng thử nằm ở `src/services/premium.ts` (`getAccess`, `recordTrialUsage`); không tự so sánh `premium_until` ở chỗ khác.
+  - VNPay: ký / kiểm tra chữ ký chỉ qua `src/lib/vnpay.ts`. Xác nhận đơn chỉ qua `confirmVnpayPayment()` (cập nhật có điều kiện `status = 'pending'`, cộng Premium trong cùng transaction). IPN luôn trả 200 `{RspCode, Message}`, không dùng format lỗi chung.
 - **Việc nặng:** không huấn luyện model hay tính toán nặng trong Worker. Việc đó chạy bằng script Node trong Github Actions.
 
 ## Git

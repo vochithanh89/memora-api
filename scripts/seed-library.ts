@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { CEFR_LEVELS, LIBRARY_DECKS, type LibraryDeckData } from '../data/library'
 import { createDb, type Db } from '../src/db/client'
 import { libraryCards, libraryDecks } from '../src/db/schema'
-import { cardInputSchema, INTERESTS } from '../src/lib/schemas'
+import { AGE_GROUPS, cardInputSchema, INTERESTS } from '../src/lib/schemas'
 import { normalizeWord } from '../src/services/cards'
 
 /** Kiểm tra dữ liệu trước khi seed; trả về danh sách lỗi (rỗng = hợp lệ). */
@@ -19,6 +19,10 @@ export function validateLibrary(decks: LibraryDeckData[]): string[] {
     if (!CEFR_LEVELS.includes(deck.level)) errors.push(`${deck.slug}: invalid level`)
     if (deck.cards.length === 0) errors.push(`${deck.slug}: no cards`)
     if (deck.interests.length === 0) errors.push(`${deck.slug}: no interests`)
+    if (deck.ageGroups.length === 0) errors.push(`${deck.slug}: no age groups`)
+    for (const group of deck.ageGroups) {
+      if (!AGE_GROUPS.includes(group)) errors.push(`${deck.slug}: unknown age group ${group}`)
+    }
     for (const interest of deck.interests) {
       if (!INTERESTS.includes(interest)) errors.push(`${deck.slug}: unknown interest ${interest}`)
     }
@@ -51,6 +55,7 @@ export async function seedLibrary(db: Db, decks: LibraryDeckData[] = LIBRARY_DEC
         level: deck.level,
         topic: deck.topic,
         interests: deck.interests,
+        ageGroups: deck.ageGroups,
         language: 'en',
         cardCount: deck.cards.length,
         sortOrder: index,

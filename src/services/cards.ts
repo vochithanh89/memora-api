@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { cards, decks, studyProgress } from '../db/schema'
+import { cards, decks, studyProgress, wordDifficulty } from '../db/schema'
 import { parseCsv } from '../lib/csv'
 import { AppError, notFound } from '../lib/errors'
 import { isUuid } from '../lib/ids'
 import { cardInputSchema, type CardInput } from '../lib/schemas'
 import { getOwnedDeck, refreshDeckCardCount } from './decks'
+import { difficultyColumns, difficultyJoin } from './difficulty'
 
 export type CardStatus = 'new' | 'learning' | 'mastered'
 
@@ -23,6 +24,10 @@ export type CardWithStatus = {
   dueAt: Date | null
   /** Khả năng nhớ ước tính lúc này (0–1); null khi chưa học */
   recallProbability: number | null
+  /** Độ khó 1–10 do AI chấm (F17); null khi chưa chấm */
+  difficulty: number | null
+  /** Cấp độ CEFR của từ do AI chấm (F17); null khi chưa chấm */
+  wordLevel: string | null
 }
 
 export const cardColumns = {
@@ -78,12 +83,14 @@ export async function listCards(db: Db, userId: string, deckId: string): Promise
       streak: studyProgress.streak,
       dueAt: studyProgress.dueAt,
       recallProbability: recallProbabilitySql,
+      ...difficultyColumns,
     })
     .from(cards)
     .leftJoin(
       studyProgress,
       and(eq(studyProgress.cardId, cards.id), eq(studyProgress.userId, userId)),
     )
+    .leftJoin(wordDifficulty, difficultyJoin)
     .where(eq(cards.deckId, deckId))
     .orderBy(asc(cards.createdAt), asc(cards.id))
   return rows.map(({ streak, ...card }) => ({ ...card, status: cardStatus(streak) }))
@@ -187,12 +194,14 @@ async function listCardsByIds(db: Db, userId: string, ids: string[]) {
       streak: studyProgress.streak,
       dueAt: studyProgress.dueAt,
       recallProbability: recallProbabilitySql,
+      ...difficultyColumns,
     })
     .from(cards)
     .leftJoin(
       studyProgress,
       and(eq(studyProgress.cardId, cards.id), eq(studyProgress.userId, userId)),
     )
+    .leftJoin(wordDifficulty, difficultyJoin)
     .where(inArray(cards.id, ids))
   return rows.map(({ streak, ...card }) => ({ ...card, status: cardStatus(streak) }))
 }

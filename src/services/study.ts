@@ -1,10 +1,11 @@
 import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { cards, decks, reviewLogs, studyProgress, users } from '../db/schema'
+import { cards, decks, reviewLogs, studyProgress, users, wordDifficulty } from '../db/schema'
 import { notFound } from '../lib/errors'
 import { isUuid } from '../lib/ids'
-import { dueDate, gradeFromReview, INITIAL_SM2_STATE, nextSm2 } from '../srs/sm2'
+import { dueDate, gradeFromReview, initialState, nextSm2 } from '../srs/sm2'
 import { cardColumns, cardStatus, recallProbabilitySql, type CardStatus } from './cards'
+import { difficultyJoin } from './difficulty'
 import { getOwnedDeck } from './decks'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -137,10 +138,11 @@ export type ReviewInput = {
 export async function submitReview(db: Db, userId: string, input: ReviewInput) {
   if (!isUuid(input.cardId)) throw notFound('Card')
   const [owned] = await db
-    .select({ id: cards.id, timezone: users.timezone })
+    .select({ id: cards.id, timezone: users.timezone, difficulty: wordDifficulty.score })
     .from(cards)
     .innerJoin(decks, eq(decks.id, cards.deckId))
     .innerJoin(users, eq(users.id, decks.userId))
+    .leftJoin(wordDifficulty, difficultyJoin)
     .where(and(eq(cards.id, input.cardId), eq(decks.userId, userId)))
   if (!owned) throw notFound('Card')
 
@@ -153,7 +155,8 @@ export async function submitReview(db: Db, userId: string, input: ReviewInput) {
 
     const now = new Date()
     const next = nextSm2(
-      prev ?? INITIAL_SM2_STATE,
+      // Lần ôn đầu: hệ số dễ ban đầu theo độ khó của từ (F17)
+      prev ?? initialState(owned.difficulty),
       gradeFromReview(input.recalled, input.responseMs),
     )
     const dueAt = dueDate(next, now, owned.timezone)

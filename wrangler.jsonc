@@ -9,7 +9,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   // Biến runtime (APP_URL, EMAIL_FROM, GOOGLE_CLIENT_ID) và secrets (JWT_SECRET, RESEND_API_KEY,
-  // GOOGLE_CLIENT_SECRET, LLM_API_KEY) đặt trên Cloudflare Dashboard, không khai báo ở đây.
+  // GOOGLE_CLIENT_SECRET, LLM_API_KEY, VNPAY_HASH_SECRET) và VNPAY_TMN_CODE đặt trên Cloudflare Dashboard, không khai báo ở đây.
   // `keep_vars` giữ nguyên biến đặt trên Dashboard khi deploy (secrets thì luôn được giữ).
   // Xem docs/deploy.md. Khi dev, các giá trị này lấy từ .dev.vars.
   "keep_vars": true,
@@ -17,6 +17,9 @@
     "APP_ENV": "production",
     // Model Gemini cho F6 (API key là secret LLM_API_KEY, đặt trên Cloudflare)
     "LLM_MODEL": "gemini-3.5-flash-lite",
+    // Cổng thanh toán VNPay (F16). Đang dùng sandbox; lên thật thì đổi sang
+    // https://pay.vnpay.vn/vpcpay.html cùng TMN code / hash secret thật trên Dashboard.
+    "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
   },
   "hyperdrive": [
     {

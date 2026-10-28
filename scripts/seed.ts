@@ -97,6 +97,8 @@ try {
       level: 'B1',
       abGroup: 'adaptive',
       emailVerifiedAt: new Date(),
+      // Premium 1 năm (F16) để dùng thử mọi tính năng; E2E cũng cần (AI, trắc nghiệm, thư viện)
+      premiumUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
     })
     .returning()
 
@@ -107,6 +109,7 @@ try {
     targetLevel: 'B2',
     goals: ['exam', 'work'],
     interests: ['work_business', 'travel', 'science_tech'],
+    ageGroup: 'adults',
     dailyMinutes: 20,
     completedAt: new Date(),
   })

@@ -11,6 +11,17 @@ export type Sm2State = {
 
 export const INITIAL_SM2_STATE: Sm2State = { easeFactor: 2.5, intervalDays: 0, repetitions: 0 }
 
+/**
+ * Trạng thái ban đầu theo độ khó của từ (1–10, do AI chấm — F17): từ khó có hệ số dễ thấp hơn nên
+ * được ôn dày hơn ngay từ đầu. `EF₀ = 2,5 − 0,1·(độ khó − 5)`, kẹp trong [2,0; 2,9].
+ * Chưa có độ khó thì dùng EF = 2,5 như SM-2 gốc.
+ */
+export function initialState(difficulty: number | null): Sm2State {
+  if (difficulty === null) return INITIAL_SM2_STATE
+  const easeFactor = Math.min(2.9, Math.max(2.0, 2.5 - 0.1 * (difficulty - 5)))
+  return { ...INITIAL_SM2_STATE, easeFactor: Math.round(easeFactor * 100) / 100 }
+}
+
 const MIN_EASE_FACTOR = 1.3
 /** Thẻ trả lời sai được đưa lại sau khoảng này để ôn lại ngay trong ngày. */
 export const RELEARN_DELAY_MINUTES = 10
