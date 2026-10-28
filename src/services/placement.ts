@@ -35,7 +35,9 @@ export async function buildPlacementTest(db: Db) {
     })
     .from(libraryCards)
     .innerJoin(libraryDecks, eq(libraryDecks.id, libraryCards.libraryDeckId))
-    .where(sql`${libraryCards.partOfSpeech} not in ('idiom', 'phrase')`)
+    .where(
+      sql`${libraryCards.partOfSpeech} not in ('idiom', 'phrase') and ${libraryDecks.isPublished}`,
+    )
     .orderBy(sql`random()`)
 
   const questions = LEVELS.flatMap((level) => {

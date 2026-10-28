@@ -85,6 +85,27 @@
       "when": 1793191138513,
       "tag": "0011_premium_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793196230721,
+      "tag": "0012_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793196318348,
+      "tag": "0013_payments_keep_on_user_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793198356007,
+      "tag": "0014_admin_content_settings",
+      "breakpoints": true
     }
   ]
 }

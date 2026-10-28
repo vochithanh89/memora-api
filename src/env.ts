@@ -8,5 +8,6 @@ export type AppEnv = {
     db: Db
     /** Có sau middleware `requireAuth` */
     userId: string
+    userRole: 'user' | 'admin'
   }
 }

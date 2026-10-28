@@ -1,7 +1,15 @@
 // Dữ liệu demo cho môi trường local. Chạy lại được nhiều lần (xóa user demo cũ trước khi tạo).
-import { eq } from 'drizzle-orm'
+import { eq, like, sql } from 'drizzle-orm'
 import { createDb } from '../src/db/client'
-import { cards, decks, learnerProfiles, reviewLogs, studyProgress, users } from '../src/db/schema'
+import {
+  cards,
+  decks,
+  learnerProfiles,
+  payments,
+  reviewLogs,
+  studyProgress,
+  users,
+} from '../src/db/schema'
 import { hashPassword } from '../src/lib/password'
 import { simulateHistory } from './lib/simulate-history'
 import { seedLibrary } from './seed-library'
@@ -14,6 +22,10 @@ try {
 
 const DEMO_EMAIL = 'demo@memora.local'
 const DEMO_PASSWORD = 'demo1234'
+// Admin mặc định (F18), khớp `ADMIN_EMAILS` trong wrangler.jsonc. Mật khẩu chỉ dùng khi dev:
+// trên production không chạy script này, admin tự đăng ký bằng email đó.
+const ADMIN_EMAILS = ['ct03dev@gmail.com', 'ctchannel89@gmail.com']
+const ADMIN_PASSWORD = 'admin1234'
 
 const WORDS: Array<[word: string, meaning: string, ipa: string, pos: string, example: string]> = [
   ['abandon', 'từ bỏ', '/əˈbændən/', 'verb', 'They had to abandon the car in the snow.'],
@@ -84,7 +96,7 @@ const { db, client } = createDb(process.env.DATABASE_URL!)
 
 try {
   const library = await seedLibrary(db)
-  console.log(`Seeded library: ${library.decks} decks, ${library.cards} cards`)
+  console.log(`Library: ${library.inserted}/${library.decks} decks added (existing decks kept)`)
 
   await db.delete(users).where(eq(users.email, DEMO_EMAIL))
 
@@ -178,6 +190,66 @@ try {
     .values(
       history.progress.map(({ cardId, ...state }) => ({ ...state, cardId, userId: user!.id })),
     )
+
+  // Vài giao dịch mẫu để trang Doanh thu của admin có số liệu (xóa bản cũ trước khi tạo lại)
+  await db.delete(payments).where(like(payments.txnRef, 'MEMSEED%'))
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000)
+  const samplePayments: Array<
+    Pick<
+      typeof payments.$inferInsert,
+      'txnRef' | 'paidAt' | 'createdAt' | 'status' | 'responseCode'
+    >
+  > = [
+    {
+      txnRef: 'MEMSEED1',
+      paidAt: daysAgo(20),
+      createdAt: daysAgo(20),
+      status: 'paid',
+      responseCode: '00',
+    },
+    { txnRef: 'MEMSEED2', createdAt: daysAgo(12), status: 'failed', responseCode: '24' },
+    {
+      txnRef: 'MEMSEED3',
+      paidAt: daysAgo(3),
+      createdAt: daysAgo(3),
+      status: 'paid',
+      responseCode: '00',
+    },
+  ]
+  await db
+    .insert(payments)
+    .values(
+      samplePayments.map((p) => ({ ...p, userId: user!.id, amount: 99_000, bankCode: 'NCB' })),
+    )
+
+  // Admin: giữ nguyên nếu đã có (không xóa, để giữ nhật ký quản trị), chỉ đảm bảo quyền
+  for (const email of ADMIN_EMAILS) {
+    await db
+      .insert(users)
+      .values({
+        email,
+        passwordHash: await hashPassword(ADMIN_PASSWORD),
+        name: 'Quản trị viên',
+        abGroup: 'sm2',
+        emailVerifiedAt: new Date(),
+        role: 'admin',
+      })
+      .onConflictDoUpdate({
+        target: users.email,
+        set: {
+          role: 'admin',
+          lockedAt: null,
+          emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())`,
+        },
+      })
+    const [admin] = await db.select({ id: users.id }).from(users).where(eq(users.email, email))
+    // Bỏ qua khảo sát ban đầu để vào thẳng app
+    await db
+      .insert(learnerProfiles)
+      .values({ userId: admin!.id, skippedAt: new Date() })
+      .onConflictDoNothing({ target: learnerProfiles.userId })
+    console.log(`Seeded admin ${email} / ${ADMIN_PASSWORD}`)
+  }
 
   console.log(
     `Seeded ${DEMO_EMAIL} / ${DEMO_PASSWORD} with ${deckSpecs.length} decks, ${WORDS.length} cards, ` +

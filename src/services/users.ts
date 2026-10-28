@@ -27,6 +27,8 @@ export const publicUserColumns = {
   isPremium: isPremiumSql.as('is_premium'),
   premiumUntil: users.premiumUntil,
   trialSecondsLeft: trialSecondsLeftSql.as('trial_seconds_left'),
+  // 'admin': thấy trang quản trị (F18)
+  role: users.role,
   createdAt: users.createdAt,
 }
 
@@ -43,6 +45,7 @@ export type PublicUser = {
   isPremium: boolean
   premiumUntil: Date | null
   trialSecondsLeft: number
+  role: 'user' | 'admin'
   createdAt: Date
 }
 

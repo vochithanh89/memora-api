@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { AppEnv } from '../env'
 import { setAuthCookies, setOAuthCookie, takeOAuthCookie } from '../lib/cookies'
+import { AppError } from '../lib/errors'
 import { safeNextPath } from '../lib/redirect'
 import { timezoneSchema } from '../lib/schemas'
 import { generateToken, sha256Base64Url } from '../lib/tokens'
@@ -53,6 +54,9 @@ export const googleRoutes = new Hono<AppEnv>()
       setAuthCookies(c, await issueSession(c.var.db, user.id, c.env.JWT_SECRET))
       return c.redirect(`${c.env.APP_URL}${saved.next}`)
     } catch (err) {
+      if (err instanceof AppError && err.code === 'account_locked') {
+        return c.redirect(loginUrl(err.code))
+      }
       if (err instanceof GoogleAuthError) {
         console.warn({ requestId: c.var.requestId, message: err.message })
         return c.redirect(loginUrl(err.code))

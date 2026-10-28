@@ -20,6 +20,9 @@
     // Cổng thanh toán VNPay (F16). Đang dùng sandbox; lên thật thì đổi sang
     // https://pay.vnpay.vn/vpcpay.html cùng TMN code / hash secret thật trên Dashboard.
     "VNPAY_PAYMENT_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    // Tài khoản admin mặc định (F18), cách nhau bằng dấu phẩy: đăng ký + xác thực email là thành
+    // admin, không bị khóa / gỡ quyền / xóa từ trang quản trị
+    "ADMIN_EMAILS": "ct03dev@gmail.com,ctchannel89@gmail.com",
   },
   "hyperdrive": [
     {

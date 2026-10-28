@@ -1,6 +1,6 @@
 # Memora API — Lộ trình chức năng
 
-Các chức năng F0–F17 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
+Các chức năng F0–F18 được dùng chung mã với repo `memora-frontend` (`docs/features.md`). File này chỉ ghi phần **API / DB / AI** của từng chức năng.
 Schema và endpoint chi tiết xem ở [architecture.md](architecture.md).
 
 **Trạng thái:** tiêu đề có ✅ là chức năng đã làm xong (code, test, tài liệu). Chưa có ✅ là chưa làm hoặc đang làm dở.
@@ -22,7 +22,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
 - **F5 lên production ngày 18/10** để người dùng thử bắt đầu tạo `review_logs` thật, làm dữ liệu cho F7.
 - **Chia `ab_group` ngay lúc đăng ký (F1),** không đợi tới F8.
 - **Chốt dùng SM-2 (28/10):** F7–F8 (HLR, A/B) không làm. Thay vào đó AI chấm độ khó của từ (F17) để SM-2 đặt hệ số dễ ban đầu theo từng từ.
-- **Bổ sung sau F13:** F14 kiểm tra trình độ, F15 phân loại theo lứa tuổi / cấp độ, F16 gói Premium + dùng thử + VNPay, F17 độ khó của từ do AI chấm.
+- **Bổ sung sau F13:** F14 kiểm tra trình độ, F15 phân loại theo lứa tuổi / cấp độ, F16 gói Premium + dùng thử + VNPay, F17 độ khó của từ do AI chấm, F18 hệ thống quản trị.
 
 **Thứ tự ưu tiên khi trễ lịch:**
 
@@ -226,7 +226,7 @@ Giúp người học bắt đầu ngay mà không phải tự nhập từ.
   - `data/library/*.ts`: 39 bộ, 965 từ (A1–B2 mỗi trình độ 7 bộ, C1 6 bộ, C2 5 bộ), chia theo trình độ CEFR A1 → C2. Xem số liệu hiện tại bằng `npm run db:check-library`. Mỗi từ có nghĩa tiếng Việt, IPA (giọng Mỹ), loại từ và câu ví dụ, do nhóm tự biên soạn (không lấy từ danh sách có bản quyền).
   - Viết bằng TypeScript nên được kiểm tra kiểu. `validateLibrary()` còn kiểm tra thêm: slug hợp lệ và không trùng, không trùng từ trong một bộ, độ dài theo `cardInputSchema`, IPA dạng `/…/`.
 - **Seed:**
-  - `npm run db:seed:library` upsert theo `slug`, chạy lại an toàn. Bộ bị bỏ khỏi dữ liệu thì xóa khỏi thư viện, còn deck đã sao chép của người dùng vẫn giữ.
+  - `npm run db:seed:library` chỉ thêm bộ có `slug` chưa tồn tại (từ F18, admin sửa thư viện trong DB nên seed không ghi đè / xóa); `-- --reset` ghi đè các bộ trong `data/library` bằng dữ liệu trong code.
   - Được gọi trong `db:seed` (dev), `test/global-setup.ts` (test) và bước deploy của CI.
 - **Sao chép thay vì dùng chung:**
   - `POST /library/:id/add` tạo deck riêng cho user.
@@ -275,17 +275,17 @@ Dành cho người học không tự xác định được trình độ: bài tr
 
 Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng nâng cao cần Premium.
 
-| Tính năng                                                                                                                                                | Miễn phí                     | Premium (99.000đ / 30 ngày) |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------- |
-| Flashcard, lịch ôn SM-2, nhập CSV, kiểm tra trình độ, `stats/overview`                                                                                   | ✓                            | ✓                           |
-| Số bộ từ tự tạo                                                                                                                                          | tối đa `FREE_DECK_LIMIT = 3` | không giới hạn              |
-| AI (`POST /ai/*`), trắc nghiệm (`GET /decks/:id/quiz`), thêm bộ thư viện (`POST /library/:id/add`), biểu đồ (`stats/timeline`, `stats/forgetting-curve`) | —                            | ✓                           |
+| Tính năng                                                                                                                                                | Miễn phí                            | Premium (mặc định 99.000đ / 30 ngày) |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------ |
+| Flashcard, lịch ôn SM-2, nhập CSV, kiểm tra trình độ, `stats/overview`                                                                                   | ✓                                   | ✓                                    |
+| Số bộ từ tự tạo                                                                                                                                          | tối đa `freeDeckLimit` (mặc định 3) | không giới hạn                       |
+| AI (`POST /ai/*`), trắc nghiệm (`GET /decks/:id/quiz`), thêm bộ thư viện (`POST /library/:id/add`), biểu đồ (`stats/timeline`, `stats/forgetting-curve`) | —                                   | ✓                                    |
 
 - **Quyền truy cập** (`src/services/premium.ts`):
   - Có quyền Premium khi `premium_until > now()` **hoặc** còn thời gian dùng thử.
   - Endpoint Premium dùng middleware `requirePremium`; không đủ quyền thì trả **402** `premium_required`.
   - Không có Premium mà tạo bộ từ thứ 4 thì trả **402** `free_deck_limit`. Ai đã có nhiều hơn 3 bộ vẫn giữ nguyên, chỉ không tạo thêm được.
-- **Dùng thử 10 phút sử dụng** (`TRIAL_SECONDS = 600`): tính theo thời gian thật sự dùng app, không phải 10 phút kể từ lúc đăng ký.
+- **Dùng thử 10 phút sử dụng** (cấu hình `trialMinutes`, mặc định 10): tính theo thời gian thật sự dùng app, không phải 10 phút kể từ lúc đăng ký.
   - Frontend gửi `POST /me/trial/heartbeat` mỗi 30 giây khi tab đang mở.
   - Mỗi nhịp, server cộng khoảng thời gian kể từ nhịp trước, tối đa 60 giây. Hai nhịp cách nhau quá 2 phút thì coi như người học đã rời app và không tính khoảng nghỉ đó. Chỉ dùng một câu `UPDATE`, không cần khóa.
   - Mỗi lần gọi endpoint Premium trong lúc dùng thử cũng được tính như một nhịp. Vì vậy gọi API trực tiếp mà không gửi heartbeat vẫn bị trừ thời gian.
@@ -304,6 +304,7 @@ Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng 
   - Khi dev, VNPay không gọi được IPN về localhost, nên return URL là đường xác nhận chính.
 - **Cấu hình:** chưa đặt `VNPAY_TMN_CODE` / `VNPAY_HASH_SECRET` thì checkout trả **503** `payment_unavailable`. Hiện đang dùng sandbox (`VNPAY_PAYMENT_URL` trong `wrangler.jsonc`).
 - **Tài khoản demo** có Premium 1 năm (`db:seed`).
+- **Từ F18:** giá, số ngày mỗi lần mua, thời gian dùng thử, giới hạn bộ từ miễn phí là cấu hình runtime do admin chỉnh (xem F18 đợt 3), không còn là hằng số.
 - **Test** (`test/billing.test.ts`):
   - Dùng thử: heartbeat với nhịp gần / xa, tối đa 60 giây mỗi nhịp, không âm; gọi tính năng Premium cũng tính giờ.
   - Quyền: 402 cho từng tính năng khi hết dùng thử; giới hạn 3 bộ; Premium hết hạn.
@@ -328,6 +329,114 @@ Vì đã chốt SM-2 (không làm HLR), độ khó của từ được đưa th�
 - **Test:**
   - Unit: `initialState()`.
   - `test/difficulty.test.ts`: thẻ mới được chấm nền và trả kèm độ khó; cả lô chỉ một lần gọi, không tính vào lượt AI, có log; từ khó bắt đầu với EF thấp hơn.
+
+## F18 — Hệ thống quản trị (admin) ✅
+
+Làm theo 3 đợt: đợt 1 (nền tảng, tổng quan, người dùng, doanh thu), đợt 2 (nội dung), đợt 3 (hệ thống). Cả ba đã xong.
+
+Quyết định đã chốt (28/10):
+
+- Chỉ có một vai trò quản trị là `admin`.
+- Thư viện bộ từ chuyển sang lưu trong DB để admin sửa được (đợt 2).
+- Cho phép chỉnh cấu hình runtime: giá, dùng thử, quota (đợt 3).
+- Khóa tài khoản có hiệu lực ngay lập tức.
+
+### Đợt 1 — Nền tảng, tổng quan, người dùng, doanh thu ✅
+
+- **Phân quyền:**
+  - Cột `users.role` (`user` \| `admin`).
+  - `requireAuth` đọc dòng `users` theo khóa chính ở mỗi request, lấy `role` gán vào `c.var.userRole`. Nhờ đó gỡ quyền hay khóa tài khoản có hiệu lực ngay, không đợi access token (15 phút) hết hạn.
+  - `requireAdmin` trả **403** `forbidden` với người không phải admin.
+- **Admin mặc định:** biến `ADMIN_EMAILS` trong `wrangler.jsonc`, nhiều email cách nhau bằng dấu phẩy (hiện `ct03dev@gmail.com`, `ctchannel89@gmail.com`; so sánh không phân biệt hoa thường). Tài khoản có email trong danh sách được tự nâng lên admin ngay khi email đã xác thực (lần gọi API đầu tiên sau khi đăng nhập).
+  - Không khóa, không gỡ quyền, không xóa được các tài khoản này (400 `cannot_modify_owner`).
+  - Admin cũng không thao tác được trên chính mình (400 `cannot_modify_self`).
+  - Khi dev, `db:seed` tạo sẵn cả hai tài khoản, mật khẩu `admin1234`.
+- **Khóa tài khoản** (`users.locked_at`, `locked_reason`):
+  - Khi khóa, thu hồi mọi refresh token. `requireAuth` trả 401 cho access token còn hạn, nên với người dùng thì giống hết phiên.
+  - Mọi đường tạo phiên mới (`issueSession()`: đăng nhập, xác thực email, Google, refresh) trả **403** `account_locked`. Đăng nhập Google thì chuyển về `/login?error=account_locked`.
+- **Nhật ký quản trị** (`admin_audit_logs`): mọi thao tác ghi dữ liệu gọi `audit()` trong cùng transaction, lưu admin, hành động, đối tượng, dữ liệu trước / sau và lý do.
+- **Tổng quan:**
+  - `GET /admin/overview`:
+    - Người dùng: tổng, mới trong 7 / 30 ngày, đã xác thực, bị khóa, đang Premium, còn dùng thử.
+    - Người học hoạt động trong 24 giờ / 7 ngày / 30 ngày, tính theo `review_logs`.
+    - Doanh thu tháng này / tháng trước / tổng.
+    - Lượt AI, lỗi và token hôm nay.
+  - `GET /admin/overview/timeline?days`: đăng ký, người học, doanh thu theo từng ngày.
+  - Mốc ngày / tháng theo múi giờ của admin đang xem.
+- **Người dùng:**
+  - `GET /admin/users`: tìm theo email / tên, lọc gói / xác thực / khóa / vai trò, sắp xếp, phân trang.
+  - `GET /admin/users/:id`: thông tin, khảo sát, kết quả kiểm tra trình độ, bộ từ, hoạt động, thanh toán, lượt AI, nhật ký quản trị.
+  - Thao tác (đều bắt buộc có lý do khi thay đổi gói hoặc khóa):
+    - cấp / gia hạn Premium N ngày (cộng nối tiếp), thu hồi Premium;
+    - đặt thời gian dùng thử còn lại N phút (0–1.440; `trial_used_seconds` được phép âm);
+    - khóa / mở khóa, đăng xuất mọi thiết bị;
+    - xác thực email thủ công;
+    - đổi vai trò;
+    - xóa tài khoản (phải gõ lại email).
+  - **Giữ giao dịch khi xóa user:** `payments.user_id` đổi sang `ON DELETE SET NULL` để giữ lịch sử doanh thu.
+- **Doanh thu:**
+  - `GET /admin/revenue?days`:
+    - Doanh thu, số đơn thành công / thất bại / hủy (mã `24`) / hết hạn.
+    - Người trả tiền, mua lần đầu so với gia hạn, doanh thu trung bình mỗi người, tỉ lệ thành công.
+    - Tỉ lệ chuyển đổi (người đăng ký trong kỳ đã trả tiền).
+    - Doanh thu theo ngày; Premium hết hạn trong 7 ngày tới.
+  - `GET /admin/payments`: lọc trạng thái / email hoặc mã đơn / khoảng ngày. Đơn `pending` quá 15 phút hiển thị là `expired`.
+  - `GET /admin/payments/export`: xuất CSV (`toCsv()`: có BOM để Excel đọc đúng tiếng Việt, chặn CSV injection), tối đa 10.000 dòng.
+- **Index:** thêm `review_logs(reviewed_at)` cho các thống kê trên toàn bộ người dùng.
+- **Test** (`test/admin.test.ts`):
+  - Phân quyền 401 / 403; admin mặc định tự được nâng quyền (mọi email trong danh sách, không phân biệt hoa thường) và không bị khóa / gỡ quyền; không tự thao tác trên mình.
+  - Tìm kiếm / lọc; cấp / thu hồi Premium, cấp dùng thử kèm nhật ký.
+  - Khóa chặn ngay phiên hiện tại, đăng nhập lại và refresh; mở khóa.
+  - Đổi vai trò có hiệu lực ngay.
+  - Xóa (sai email, giữ giao dịch).
+  - Tổng quan, doanh thu, CSV, đơn hết hạn.
+  - Unit: `toCsv`.
+
+### Đợt 2 — Nội dung ✅
+
+- **Thư viện bộ từ lưu trong DB** (`src/services/admin/library.ts`, `src/routes/admin-content.ts`):
+  - Admin tạo / sửa / xóa bộ; thêm / sửa / xóa thẻ (chống trùng từ như deck thường, 409 `card_duplicate`); đổi slug (409 `slug_taken` nếu trùng), trình độ, lứa tuổi, chủ đề, giọng, thứ tự.
+  - **Ẩn / hiện bộ** (`library_decks.is_published`): bộ ẩn không có trong `GET /library`, `/library/recommended`, bài kiểm tra trình độ; `GET /library/:id` và `POST /library/:id/add` trả 404. Bộ mới mặc định ẩn.
+  - Xóa bộ: thẻ bị xóa theo; deck người dùng đã sao chép vẫn giữ (`source_library_deck_id = null`).
+  - Từ mới thêm vào thư viện được AI chấm độ khó ở nền (`scoreWordsInBackground()`).
+  - Danh sách cho admin có `addCount` (số người đã thêm bộ), sắp xếp theo số người thêm.
+  - **`data/library` chỉ còn là dữ liệu khởi tạo:** `seedLibrary()` chỉ thêm bộ có slug chưa tồn tại, không ghi đè và không xóa (kể cả bộ admin tạo). `npm run db:seed:library -- --reset` ghi đè các bộ có trong `data/library` bằng dữ liệu trong code.
+- **Độ khó của từ** (`src/services/admin/words.ts`):
+  - Tìm / lọc (trình độ, nguồn AI hay sửa tay) / sắp xếp; phân bố điểm 1–10; số thẻ đang dùng mỗi từ.
+  - Sửa tay (`PUT /admin/words`): `word_difficulty.source = 'manual'`; AI chấm nền bỏ qua từ đã có điểm nên không ghi đè.
+  - Chấm lại (`POST /admin/words/rescore`): xóa điểm cũ rồi gọi AI ngay (đồng bộ). AI lỗi / quá thời gian / đang tắt thì từ tạm không có điểm (thẻ mới dùng EF mặc định).
+  - **Từ hay bị quên** (`GET /admin/words/forgotten`): tỉ lệ lượt ôn "chưa nhớ" trên mọi người học, bỏ lần ôn đầu tiên, tối thiểu N lượt.
+- **Kết quả AI đã cache** (`src/services/admin/ai.ts`): tìm trong nội dung (`response::text`), xem, xóa kết quả sai để lần sau AI sinh lại.
+- **Phân bố trình độ** theo lần kiểm tra trình độ gần nhất của mỗi người: thêm vào `GET /admin/overview` (`placement`).
+- **Admin bỏ qua chặn Premium** (`requirePremium`): dùng được AI khi soạn thư viện, không bị tính giờ dùng thử.
+
+### Đợt 3 — Hệ thống ✅
+
+- **Cấu hình runtime** (`src/services/settings.ts`, bảng `app_settings`, mỗi khóa một dòng, kiểm tra bằng zod; khóa thiếu / hỏng dùng mặc định):
+
+  | Khóa                                                | Mặc định   | Ảnh hưởng                                                                                        |
+  | --------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------ |
+  | `premiumPriceVnd`, `premiumDays`                    | 99.000, 30 | Giá và số ngày của đơn tạo sau khi lưu (chốt vào `payments.amount`, `payments.days`)             |
+  | `trialMinutes`                                      | 10         | Áp dụng cho mọi tài khoản chưa mua (đọc thẳng trong SQL qua `trialSecondsSql`); 0 = tắt dùng thử |
+  | `freeDeckLimit`                                     | 3          | Giới hạn bộ từ gói miễn phí                                                                      |
+  | `aiDailyLimit`, `aiEnabled`                         | 50, bật    | Quota AI mỗi ngày; tắt thì mọi tính năng AI trả 503 `ai_unavailable` và không chấm độ khó        |
+  | `aiInputPricePerMillion`, `aiOutputPricePerMillion` | 0, 0       | Đơn giá token (USD / 1 triệu) để ước tính chi phí; 0 = chưa đặt                                  |
+  | `announcement`                                      | tắt        | Banner `{active, message, tone}` cho mọi người dùng                                              |
+  - Đọc trong JS qua `getSettings()` (cache 30 giây trong isolate; lưu thì xóa cache của isolate đó, isolate khác thấy giá trị mới trong ≤ 30 giây).
+  - `GET /settings/public` (không cần đăng nhập) cho frontend: giá, số ngày, dùng thử, giới hạn, quota, bật AI, banner (không có đơn giá token).
+  - Mỗi lần đổi ghi nhật ký `setting.update` với giá trị trước / sau; lưu giá trị không đổi thì không ghi.
+  - Các hằng số cũ (`PREMIUM_PRICE_VND`, `TRIAL_SECONDS`, `FREE_DECK_LIMIT`) đã bỏ; `AI_DAILY_LIMIT` chỉ còn là mặc định.
+
+- **Trạng thái hệ thống** (`GET /admin/system`): kết nối và phiên bản DB, biến bắt buộc còn thiếu (`REQUIRED_CONFIG`), Gemini / Resend / Google / VNPay đã cấu hình chưa (chỉ trả cờ, không trả secret), số dòng ước tính của các bảng chính (`pg_class.reltuples`).
+- **Log AI:** `GET /admin/ai-logs` (lọc tác vụ / kết quả) và `GET /admin/ai-logs/summary?days` (theo tác vụ: lượt gọi, có sẵn, lỗi, token, độ trễ trung bình, chi phí ước tính).
+- **Nhật ký quản trị:** `GET /admin/audit-logs` lọc thêm theo loại đối tượng (`targetType`: user, library_deck, word, ai_cache, setting…).
+- **Test** (`test/admin-content.test.ts`):
+  - Thư viện: tạo bộ ẩn, trùng slug, thêm / trùng / sửa / xóa thẻ, người học không thấy bộ ẩn, xuất bản rồi thêm được, xóa bộ thì bản sao của người học còn, nhật ký đủ thao tác; danh sách admin, validate.
+  - Từ vựng: sửa tay không bị AI ghi đè, chấm lại về điểm AI, từ không có điểm → 404; từ hay bị quên.
+  - Kết quả AI: tìm, xóa, xóa lần hai 404, nhật ký.
+  - Cấu hình: banner có hiệu lực ngay ở API công khai, validate, không ghi nhật ký khi giá trị không đổi. Test API chạy song song trên cùng DB nên chỉ đổi banner (khóa không test nào khác dựa vào); hiệu lực của giá / dùng thử kiểm tra bằng E2E (chạy tuần tự).
+  - Trạng thái hệ thống, log AI; user thường bị 403; admin bỏ qua chặn Premium.
+  - Unit: `resolveSettings` (khóa hỏng / không biết dùng mặc định).
 
 ## F10 — Hoàn thiện
 

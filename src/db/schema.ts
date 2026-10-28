@@ -32,6 +32,7 @@ export const aiTask = pgEnum('ai_task', ['autofill', 'text_to_deck', 'difficulty
 export const aiStatus = pgEnum('ai_status', ['success', 'cached', 'error'])
 export const reviewSource = pgEnum('review_source', ['flashcard', 'quiz'])
 export const emailTokenPurpose = pgEnum('email_token_purpose', ['verify_email', 'reset_password'])
+export const userRole = pgEnum('user_role', ['user', 'admin'])
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -49,11 +50,35 @@ export const users = pgTable('users', {
   // --- Gói Premium (F16) ---
   // Hết hạn Premium; null = chưa từng mua. Mỗi lần thanh toán cộng thêm 30 ngày.
   premiumUntil: timestamp({ withTimezone: true }),
-  // Số giây đã dùng thử Premium (tối đa 600 = 10 phút), cộng dồn theo nhịp heartbeat
+  // Số giây đã dùng thử Premium (tối đa 600 = 10 phút), cộng dồn theo nhịp heartbeat. Admin cấp
+  // thêm dùng thử thì giá trị có thể âm (còn hơn 10 phút).
   trialUsedSeconds: integer().notNull().default(0),
   trialBeatAt: timestamp({ withTimezone: true }),
+  // --- Quản trị (F18) ---
+  role: userRole().notNull().default('user'),
+  // Bị admin khóa: không đăng nhập được, phiên hiện tại bị chặn ngay (requireAuth)
+  lockedAt: timestamp({ withTimezone: true }),
+  lockedReason: text(),
   ...timestamps,
 })
+
+/** Nhật ký thao tác của admin (F18): mọi thao tác ghi dữ liệu trong /v1/admin đều ghi vào đây. */
+export const adminAuditLogs = pgTable(
+  'admin_audit_logs',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    // Admin bị xóa thì giữ log, chỉ mất liên kết
+    adminId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    // vd `user.premium.grant`, `user.lock`
+    action: text().notNull(),
+    targetType: text().notNull(),
+    targetId: text().notNull(),
+    // Giá trị trước / sau, lý do… (không bao giờ chứa mật khẩu hay token)
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.targetType, t.targetId, t.createdAt)],
+)
 
 export const paymentStatus = pgEnum('payment_status', ['pending', 'paid', 'failed'])
 
@@ -62,15 +87,16 @@ export const payments = pgTable(
   'payments',
   {
     id: uuid().primaryKey().defaultRandom(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    // Xóa user (admin, F18) vẫn giữ giao dịch để đối soát doanh thu: chỉ mất liên kết
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     provider: text().notNull().default('vnpay'),
     txnRef: text().notNull().unique(),
     // VND, không nhân 100 (VNPay nhận vnp_Amount = amount × 100)
     amount: integer().notNull(),
     // Số tháng Premium của gói
     months: smallint().notNull().default(1),
+    // Số ngày Premium được cộng khi thanh toán thành công; chốt lúc tạo đơn theo cấu hình (F18)
+    days: integer().notNull().default(30),
     status: paymentStatus().notNull().default('pending'),
     // Thông tin VNPay trả về khi xác nhận (để đối soát)
     responseCode: text(),
@@ -205,6 +231,8 @@ export const libraryDecks = pgTable(
     language: text().notNull().default('en'),
     cardCount: integer().notNull().default(0),
     sortOrder: integer().notNull().default(0),
+    // false: admin ẩn bộ này khỏi thư viện (F18); deck người dùng đã sao chép không bị ảnh hưởng
+    isPublished: boolean().notNull().default(true),
     ...timestamps,
   },
   (t) => [index().on(t.level, t.sortOrder)],
@@ -316,7 +344,12 @@ export const reviewLogs = pgTable(
     // Trắc nghiệm có 25% đoán trúng → F7/F8 cần tách nguồn khi huấn luyện / đánh giá
     source: reviewSource().notNull().default('flashcard'),
   },
-  (t) => [index().on(t.userId, t.reviewedAt), index().on(t.cardId)],
+  (t) => [
+    index().on(t.userId, t.reviewedAt),
+    index().on(t.cardId),
+    // Thống kê toàn hệ thống của admin (F18): người học hoạt động theo ngày
+    index().on(t.reviewedAt),
+  ],
 )
 
 export const wordDifficulty = pgTable(
@@ -329,7 +362,10 @@ export const wordDifficulty = pgTable(
     // Cấp độ CEFR của từ (A1–C2), AI chấm cùng lúc; dùng để lọc / sắp xếp từ (F15)
     cefrLevel: text(),
     model: text().notNull(),
+    // 'manual': admin sửa tay (F18), AI không chấm đè
+    source: text().$type<'ai' | 'manual'>().notNull().default('ai'),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.word, t.language] })],
 )
@@ -379,3 +415,14 @@ export const modelWeights = pgTable(
       .where(sql`${t.isActive}`),
   ],
 )
+
+/**
+ * Cấu hình chỉnh được lúc chạy từ trang quản trị (F18): giá Premium, dùng thử, quota AI… Mỗi
+ * khóa một dòng, giá trị kiểm tra bằng zod trong src/services/settings.ts (thiếu thì dùng mặc định).
+ */
+export const appSettings = pgTable('app_settings', {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})

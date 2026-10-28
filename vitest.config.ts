@@ -36,6 +36,8 @@ export default defineConfig({
           // Test tự ký dữ liệu VNPay bằng secret này (test/billing.test.ts)
           VNPAY_TMN_CODE: 'TESTTMN1',
           VNPAY_HASH_SECRET: 'test-vnpay-secret',
+          // Có khoảng trắng và chữ hoa để test cách tách danh sách
+          ADMIN_EMAILS: 'boss@memora.test, Second-Boss@memora.test',
         },
       },
     }),

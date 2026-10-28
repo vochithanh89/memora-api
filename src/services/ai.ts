@@ -8,9 +8,13 @@ import { PARTS_OF_SPEECH, type Level } from '../lib/schemas'
 import { sha256Hex } from '../lib/tokens'
 import { startOfLocalDay } from '../srs/time'
 import { normalizeWord } from './cards'
+import { DEFAULT_SETTINGS, getSettings } from './settings'
 
-/** Số lần gọi Gemini mỗi người học được dùng mỗi ngày (theo múi giờ của họ). Trúng cache không tính. */
-export const AI_DAILY_LIMIT = 50
+/**
+ * Mặc định số lần gọi Gemini mỗi người học được dùng mỗi ngày (theo múi giờ của họ); trúng cache
+ * không tính. Giá trị thật là cấu hình runtime `aiDailyLimit` (F18).
+ */
+export const AI_DAILY_LIMIT = DEFAULT_SETTINGS.aiDailyLimit
 export const TEXT_TO_DECK_MAX_CHARS = 5000
 const TEXT_TO_DECK_MAX_CARDS = 30
 
@@ -26,6 +30,7 @@ export async function getAiQuota(db: Db, userId: string) {
     .from(users)
     .where(eq(users.id, userId))
   if (!user) throw notFound('User')
+  const { aiDailyLimit: limit } = await getSettings(db)
   const [row] = await db
     .select({ used: count() })
     .from(aiGenerationLogs)
@@ -39,7 +44,7 @@ export async function getAiQuota(db: Db, userId: string) {
       ),
     )
   const used = row?.used ?? 0
-  return { limit: AI_DAILY_LIMIT, used, remaining: Math.max(0, AI_DAILY_LIMIT - used) }
+  return { limit, used, remaining: Math.max(0, limit - used) }
 }
 
 // --- Chạy một tác vụ AI: cache → quota → Gemini → log ---
@@ -51,7 +56,10 @@ async function runAiTask<T>(
   cacheInput: string,
   request: LlmRequest<T>,
 ): Promise<{ data: T; cached: boolean }> {
-  if (!env.LLM_API_KEY) throw new AppError(503, 'ai_unavailable', 'AI features are not configured')
+  // Chưa có key hoặc admin tắt AI (F18)
+  if (!env.LLM_API_KEY || !(await getSettings(db)).aiEnabled) {
+    throw new AppError(503, 'ai_unavailable', 'AI features are not configured')
+  }
 
   const inputHash = await sha256Hex(`${task}\n${env.LLM_MODEL}\n${cacheInput}`)
   const log = (values: Partial<typeof aiGenerationLogs.$inferInsert>) =>
@@ -71,7 +79,7 @@ async function runAiTask<T>(
 
   const quota = await getAiQuota(db, userId)
   if (quota.remaining === 0) {
-    throw new AppError(429, 'ai_quota_exceeded', `Daily AI limit of ${AI_DAILY_LIMIT} reached`)
+    throw new AppError(429, 'ai_quota_exceeded', `Daily AI limit of ${quota.limit} reached`)
   }
 
   const started = Date.now()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseCsv } from '../src/lib/csv'
+import { parseCsv, toCsv } from '../src/lib/csv'
+import { DEFAULT_SETTINGS, resolveSettings } from '../src/services/settings'
 import { computeStreak } from '../src/services/stats'
 import {
   dueDate,
@@ -124,5 +125,30 @@ describe('computeStreak', () => {
   it('is zero when the last study day is older than yesterday', () => {
     expect(computeStreak(['2026-10-02'], '2026-10-05')).toBe(0)
     expect(computeStreak([], '2026-10-05')).toBe(0)
+  })
+})
+
+describe('toCsv (F18)', () => {
+  it('quotes special characters, guards formulas and adds a BOM', () => {
+    const csv = toCsv([
+      ['a', 'b,c', 'say "hi"'],
+      ['=SUM(A1)', 1, null],
+    ])
+    expect(csv).toBe('\uFEFFa,"b,c","say ""hi"""\r\n\'=SUM(A1),1,\r\n')
+  })
+})
+
+describe('resolveSettings (F18)', () => {
+  it('uses defaults for missing or invalid keys, keeps valid ones', () => {
+    const settings = resolveSettings([
+      { key: 'premiumPriceVnd', value: 79_000 },
+      { key: 'trialMinutes', value: -5 },
+      { key: 'unknownKey', value: 1 },
+      { key: 'announcement', value: { active: true, message: 'Hi', tone: 'loud' } },
+    ])
+    expect(settings.premiumPriceVnd).toBe(79_000)
+    expect(settings.trialMinutes).toBe(DEFAULT_SETTINGS.trialMinutes)
+    expect(settings.announcement).toEqual(DEFAULT_SETTINGS.announcement)
+    expect(settings).not.toHaveProperty('unknownKey')
   })
 })

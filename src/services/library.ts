@@ -44,7 +44,8 @@ export async function listLibrary(
   userId: string,
   opts: { level?: string; age?: string; q?: string },
 ) {
-  const conditions: SQL[] = []
+  // Bộ admin ẩn (F18) không hiện với người dùng
+  const conditions: SQL[] = [eq(libraryDecks.isPublished, true)]
   if (opts.level) conditions.push(eq(libraryDecks.level, opts.level))
   // Bộ phù hợp nhóm tuổi (F15)
   if (opts.age) conditions.push(sql`${opts.age} = any(${libraryDecks.ageGroups})`)
@@ -121,6 +122,7 @@ export async function recommendLibrary(db: Db, userId: string, limit: number) {
     .from(libraryDecks)
     .where(
       and(
+        eq(libraryDecks.isPublished, true),
         sql`not exists (
           select 1 from ${decks}
           where ${decks.sourceLibraryDeckId} = "library_decks"."id" and ${decks.userId} = ${userId}
@@ -139,7 +141,7 @@ export async function getLibraryDeck(db: Db, userId: string, id: string) {
   const [deck] = await db
     .select({ ...libraryDeckColumns, addedDeckId: addedDeckIdSql(userId) })
     .from(libraryDecks)
-    .where(eq(libraryDecks.id, id))
+    .where(and(eq(libraryDecks.id, id), eq(libraryDecks.isPublished, true)))
   if (!deck) throw notFound('Library deck')
 
   const cards = await db

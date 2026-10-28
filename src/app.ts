@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import type { AppEnv } from './env'
 import { dbMiddleware } from './middlewares/db'
 import { errorHandler, notFoundHandler } from './middlewares/error'
+import { adminRoutes } from './routes/admin'
 import { aiRoutes } from './routes/ai'
 import { authRoutes } from './routes/auth'
 import { billingRoutes } from './routes/billing'
@@ -14,6 +15,7 @@ import { libraryRoutes } from './routes/library'
 import { meRoutes } from './routes/me'
 import { placementRoutes } from './routes/placement'
 import { reviewRoutes } from './routes/reviews'
+import { settingsRoutes } from './routes/settings'
 import { statsRoutes } from './routes/stats'
 
 const v1 = new Hono<AppEnv>()
@@ -29,6 +31,8 @@ const v1 = new Hono<AppEnv>()
   .route('/ai', aiRoutes)
   .route('/placement-test', placementRoutes)
   .route('/billing', billingRoutes)
+  .route('/admin', adminRoutes)
+  .route('/settings', settingsRoutes)
 
 export const app = new Hono<AppEnv>()
   .use(requestId())

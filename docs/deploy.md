@@ -9,6 +9,8 @@ Pipeline: [.github/workflows/ci-cd.yml](../.github/workflows/ci-cd.yml)
 | Pull request    | lint, typecheck, test (Postgres 18 chạy dạng service)                                      |
 | Push vào `main` | check → migrate DB → seed thư viện bộ từ mẫu → deploy Worker `api` → kiểm tra `/v1/health` |
 
+Bước seed thư viện chỉ **thêm** bộ từ mẫu có slug chưa tồn tại (F18): chỉnh sửa của admin trên production không bị ghi đè hay xóa. Muốn áp lại dữ liệu trong `data/library` thì chạy tay `npm run db:seed:library -- --reset` với `DATABASE_URL` của production.
+
 ## Thiết lập một lần
 
 ### 1. Postgres
@@ -79,10 +81,12 @@ Secret cũng đặt được bằng CLI: `npx wrangler secret put JWT_SECRET`. B
 - Thẻ test sandbox (ngân hàng NCB): `9704198526191432198`, tên `NGUYEN VAN A`, ngày phát hành `07/15`, OTP `123456`.
 - Lên thanh toán thật: đổi `VNPAY_PAYMENT_URL` sang `https://pay.vnpay.vn/vpcpay.html` và đặt TMN code / hash secret thật trên Dashboard.
 
+**Admin mặc định (F18):** `ADMIN_EMAILS` (`ct03dev@gmail.com,ctchannel89@gmail.com`, cách nhau bằng dấu phẩy) khai báo trong `wrangler.jsonc`, không đặt trên Dashboard. Trên production, đăng ký tài khoản bằng một trong các email này (hoặc đăng nhập Google) và xác thực email là thành admin; trang quản trị ở `/admin`. Các tài khoản này không bị khóa, gỡ quyền hay xóa từ trang quản trị. Thêm / bớt admin mặc định thì sửa biến này rồi deploy (admin khác thì cấp quyền ngay trên trang quản trị).
+
 **Deploy không làm thay đổi các giá trị này:**
 
 - Secrets không bao giờ bị `wrangler deploy` ghi đè hay xóa.
-- Biến Text được giữ nhờ `"keep_vars": true` trong `wrangler.jsonc`. Chỉ `APP_ENV` được khai báo trong `wrangler.jsonc`, nên đừng đặt thêm `APP_ENV` trên Dashboard (sẽ bị ghi đè).
+- Biến Text được giữ nhờ `"keep_vars": true` trong `wrangler.jsonc`. Các biến khai báo trong `wrangler.jsonc` (`APP_ENV`, `LLM_MODEL`, `VNPAY_PAYMENT_URL`, `ADMIN_EMAILS`) luôn lấy giá trị trong file khi deploy, nên đừng đặt chúng trên Dashboard (sẽ bị ghi đè).
 - Muốn đổi giá trị thì sửa trên Dashboard. Sửa xong Cloudflare tạo phiên bản mới của Worker, không cần deploy lại.
 
 **Kiểm tra:** `GET /v1/health` trả **503** `{ "status": "misconfigured", "missing": [...] }` nếu còn thiếu biến bắt buộc (chỉ trả tên, không trả giá trị). CI gọi endpoint này ngay sau khi deploy, nên thiếu biến thì job deploy báo đỏ.

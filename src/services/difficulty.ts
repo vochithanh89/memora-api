@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { generateJson, LlmError } from '../ai/llm-client'
 import { createDb, type Db } from '../db/client'
 import { aiGenerationLogs, cards, wordDifficulty } from '../db/schema'
+import { getSettings } from './settings'
 import { LEVELS } from '../lib/schemas'
 
 // Độ khó của từ (F17): AI chấm 1–10 kèm cấp độ CEFR, lưu theo từ trong `word_difficulty` (dùng
@@ -31,6 +32,8 @@ const resultSchema = z.object({
  */
 export async function scoreWords(db: Db, env: AiEnv, userId: string, words: string[]) {
   if (!env.LLM_API_KEY || words.length === 0) return { scored: 0 }
+  // Admin tắt AI (F18): không chấm, thẻ dùng SM-2 mặc định
+  if (!(await getSettings(db)).aiEnabled) return { scored: 0 }
   const unique = [...new Set(words)]
   const known = await db
     .select({ word: wordDifficulty.word })
@@ -181,3 +184,36 @@ export const difficultyJoin = and(
   eq(wordDifficulty.word, cards.wordNormalized),
   eq(wordDifficulty.language, DIFFICULTY_LANGUAGE),
 )
+
+/** Chấm nền một danh sách từ bất kỳ (vd từ admin vừa thêm vào thư viện, F18) */
+export function scoreWordsInBackground(
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  env: AiEnv & { HYPERDRIVE: { connectionString: string } },
+  userId: string,
+  words: string[],
+) {
+  if (!env.LLM_API_KEY || words.length === 0) return
+  ctx.waitUntil(
+    (async () => {
+      const { db, client } = createDb(env.HYPERDRIVE.connectionString)
+      try {
+        await scoreWords(db, env, userId, words)
+      } catch (err) {
+        console.error('difficulty scoring failed', err)
+      } finally {
+        await client.end()
+      }
+    })(),
+  )
+}
+
+/**
+ * Admin yêu cầu AI chấm lại một từ (F18): xóa điểm cũ (kể cả điểm sửa tay) rồi chấm ngay.
+ * AI lỗi / đang tắt thì từ không còn điểm (thẻ dùng SM-2 mặc định).
+ */
+export async function rescoreWord(db: Db, env: AiEnv, userId: string, word: string) {
+  await db
+    .delete(wordDifficulty)
+    .where(and(eq(wordDifficulty.word, word), eq(wordDifficulty.language, DIFFICULTY_LANGUAGE)))
+  return scoreWords(db, env, userId, [word])
+}

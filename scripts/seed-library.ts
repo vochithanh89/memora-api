@@ -1,6 +1,8 @@
-// Seed thư viện bộ từ mẫu (data/library) vào DB. Upsert theo `slug` nên chạy lại bao nhiêu lần
-// cũng được — dùng cho dev (`npm run db:seed`), test (global-setup) và CI khi deploy.
-import { eq, notInArray } from 'drizzle-orm'
+// Seed thư viện bộ từ mẫu (data/library) vào DB — dùng cho dev (`npm run db:seed`), test
+// (global-setup) và CI khi deploy. Từ F18, admin sửa thư viện ngay trong DB, nên `data/library` chỉ
+// là dữ liệu khởi tạo: mặc định chỉ thêm bộ chưa có (theo `slug`), không ghi đè hay xóa gì.
+// `--reset` ghi đè các bộ có trong data/library bằng dữ liệu trong code (bộ admin tạo vẫn giữ).
+import { eq, inArray } from 'drizzle-orm'
 import { pathToFileURL } from 'node:url'
 import { CEFR_LEVELS, LIBRARY_DECKS, type LibraryDeckData } from '../data/library'
 import { createDb, type Db } from '../src/db/client'
@@ -42,12 +44,29 @@ export function validateLibrary(decks: LibraryDeckData[]): string[] {
   return errors
 }
 
-export async function seedLibrary(db: Db, decks: LibraryDeckData[] = LIBRARY_DECKS) {
+export async function seedLibrary(
+  db: Db,
+  decks: LibraryDeckData[] = LIBRARY_DECKS,
+  opts: { reset?: boolean } = {},
+) {
   const errors = validateLibrary(decks)
   if (errors.length > 0) throw new Error(`Invalid library data:\n${errors.join('\n')}`)
 
+  let inserted = 0
   await db.transaction(async (tx) => {
+    const slugs = decks.map((d) => d.slug)
+    const existing = new Set(
+      (
+        await tx
+          .select({ slug: libraryDecks.slug })
+          .from(libraryDecks)
+          .where(inArray(libraryDecks.slug, slugs))
+      ).map((r) => r.slug),
+    )
     for (const [index, deck] of decks.entries()) {
+      // Bộ đã có (có thể admin đã sửa): giữ nguyên, trừ khi `reset`
+      if (existing.has(deck.slug) && !opts.reset) continue
+      inserted++
       const values = {
         slug: deck.slug,
         title: deck.title,
@@ -83,17 +102,14 @@ export async function seedLibrary(db: Db, decks: LibraryDeckData[] = LIBRARY_DEC
         })),
       )
     }
-
-    // Bộ đã bỏ khỏi dữ liệu: xóa khỏi thư viện (deck đã sao chép vẫn giữ, chỉ mất liên kết nguồn).
-    await tx.delete(libraryDecks).where(
-      notInArray(
-        libraryDecks.slug,
-        decks.map((d) => d.slug),
-      ),
-    )
   })
 
-  return { decks: decks.length, cards: decks.reduce((n, d) => n + d.cards.length, 0) }
+  return {
+    decks: decks.length,
+    cards: decks.reduce((n, d) => n + d.cards.length, 0),
+    /** Số bộ vừa thêm (hoặc ghi đè khi `reset`) */
+    inserted,
+  }
 }
 
 // Chạy trực tiếp: `npm run db:seed:library`
@@ -121,8 +137,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const { db, client } = createDb(process.env.DATABASE_URL!)
   try {
-    const result = await seedLibrary(db)
-    console.log(`Seeded library: ${result.decks} decks, ${result.cards} cards`)
+    const reset = process.argv.includes('--reset')
+    const result = await seedLibrary(db, LIBRARY_DECKS, { reset })
+    console.log(
+      `Library: ${result.inserted}/${result.decks} decks ${reset ? 'reset from data/library' : 'added (existing decks kept)'}`,
+    )
   } finally {
     await client.end()
   }

@@ -35,7 +35,7 @@ async function vnpayCallback(
     vnp_TmnCode: 'TESTTMN1',
     vnp_Amount: '9900000',
     vnp_BankCode: 'NCB',
-    vnp_OrderInfo: `Thanh toan Memora Premium 1 thang ${txnRef}`,
+    vnp_OrderInfo: `Thanh toan Memora Premium 30 ngay ${txnRef}`,
     vnp_PayDate: '20261028103000',
     vnp_ResponseCode: '00',
     vnp_TransactionNo: '14000001',

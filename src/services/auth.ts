@@ -47,6 +47,9 @@ export async function registerUser(
   return user
 }
 
+export const accountLocked = () =>
+  new AppError(403, 'account_locked', 'This account has been locked by an administrator')
+
 export async function authenticate(db: Db, email: string, password: string): Promise<PublicUser> {
   const [row] = await db
     .select({
@@ -79,6 +82,13 @@ export async function issueSession(
   userId: string,
   jwtSecret: string,
 ): Promise<SessionTokens> {
+  // Mọi đường tạo phiên (đăng nhập, xác thực email, Google, refresh) đều qua đây (F18).
+  // Chỉ chạy sau khi đã kiểm tra mật khẩu / token, nên không lộ trạng thái khóa cho người lạ.
+  const [owner] = await db
+    .select({ lockedAt: users.lockedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+  if (owner?.lockedAt) throw accountLocked()
   const refreshToken = generateToken()
   await db.insert(refreshTokens).values({
     userId,

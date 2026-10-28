@@ -2,18 +2,16 @@ import { count, eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import { decks, users } from '../db/schema'
 import { AppError } from '../lib/errors'
+import { getSettings, trialSecondsSql } from './settings'
 
 // Gói Premium (F16), mô hình freemium:
-// - Miễn phí: tạo tối đa FREE_DECK_LIMIT bộ từ, học / ôn flashcard không giới hạn.
+// - Miễn phí: tạo tối đa `freeDeckLimit` bộ từ, học / ôn flashcard không giới hạn.
 // - Premium: AI (F6), trắc nghiệm (F11), thêm bộ từ thư viện (F12), biểu đồ (F9), không giới hạn bộ từ.
-// - Tài khoản mới được dùng thử Premium TRIAL_SECONDS giây *thời gian sử dụng* (không phải 10 phút
-//   đồng hồ kể từ lúc đăng ký): frontend gửi heartbeat khi đang mở app, mỗi lần gọi tính năng
-//   Premium cũng được tính.
-
-export const TRIAL_SECONDS = 600
-export const FREE_DECK_LIMIT = 3
-export const PREMIUM_PRICE_VND = 99_000
-export const PREMIUM_DAYS_PER_MONTH = 30
+// - Tài khoản mới được dùng thử Premium `trialMinutes` phút *thời gian sử dụng* (không phải tính
+//   từ lúc đăng ký): frontend gửi heartbeat khi đang mở app, mỗi lần gọi tính năng Premium cũng
+//   được tính.
+// Giá, số ngày, thời gian dùng thử, giới hạn bộ từ là cấu hình runtime (src/services/settings.ts, F18).
+// Đổi thời gian dùng thử áp dụng cho mọi tài khoản (số giây đã dùng được giữ nguyên).
 
 /** Hai nhịp cách nhau quá khoảng này thì coi là đã rời app: không tính khoảng nghỉ */
 const MAX_BEAT_GAP_SECONDS = 120
@@ -21,7 +19,7 @@ const MAX_BEAT_GAP_SECONDS = 120
 const MAX_SECONDS_PER_BEAT = 60
 
 export const isPremiumSql = sql<boolean>`coalesce(${users.premiumUntil} > now(), false)`
-export const trialSecondsLeftSql = sql<number>`greatest(0, ${TRIAL_SECONDS} - ${users.trialUsedSeconds})::int`
+export const trialSecondsLeftSql = sql<number>`greatest(0, ${trialSecondsSql} - ${users.trialUsedSeconds})::int`
 
 export type Access = {
   isPremium: boolean
@@ -50,7 +48,7 @@ export async function recordTrialUsage(db: Db, userId: string): Promise<Access> 
   await db
     .update(users)
     .set({
-      trialUsedSeconds: sql`least(${TRIAL_SECONDS}, ${users.trialUsedSeconds} + case
+      trialUsedSeconds: sql`least(${trialSecondsSql}, ${users.trialUsedSeconds} + case
         when ${users.trialBeatAt} > now() - make_interval(secs => ${MAX_BEAT_GAP_SECONDS})
         then least(${MAX_SECONDS_PER_BEAT}, round(extract(epoch from now() - ${users.trialBeatAt})))::int
         else 0 end)`,
@@ -59,7 +57,7 @@ export async function recordTrialUsage(db: Db, userId: string): Promise<Access> 
     .where(
       sql`${users.id} = ${userId}
         and not ${isPremiumSql}
-        and ${users.trialUsedSeconds} < ${TRIAL_SECONDS}`,
+        and ${users.trialUsedSeconds} < ${trialSecondsSql}`,
     )
   return getAccess(db, userId)
 }
@@ -78,16 +76,13 @@ export async function assertPremiumAccess(db: Db, userId: string) {
   throw premiumRequired()
 }
 
-/** Gói miễn phí (hết dùng thử, chưa mua) chỉ được tạo tối đa FREE_DECK_LIMIT bộ từ. */
+/** Gói miễn phí (hết dùng thử, chưa mua) chỉ được tạo tối đa `freeDeckLimit` bộ từ. */
 export async function assertCanCreateDeck(db: Db, userId: string) {
   const access = await getAccess(db, userId)
   if (access.isPremium || access.trialSecondsLeft > 0) return
   const [row] = await db.select({ n: count() }).from(decks).where(eq(decks.userId, userId))
-  if ((row?.n ?? 0) >= FREE_DECK_LIMIT) {
-    throw new AppError(
-      402,
-      'free_deck_limit',
-      `The free plan allows up to ${FREE_DECK_LIMIT} decks`,
-    )
+  const { freeDeckLimit } = await getSettings(db)
+  if ((row?.n ?? 0) >= freeDeckLimit) {
+    throw new AppError(402, 'free_deck_limit', `The free plan allows up to ${freeDeckLimit} decks`)
   }
 }

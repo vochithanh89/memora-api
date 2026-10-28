@@ -59,7 +59,7 @@ jobs:
         run: npm run db:migrate
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      # Thư viện bộ từ mẫu (upsert theo slug, chạy lại an toàn)
+      # Thư viện bộ từ mẫu: chỉ thêm bộ có slug chưa tồn tại, không ghi đè chỉnh sửa của admin (F18)
       - name: Seed library decks
         run: npm run db:seed:library
         env:

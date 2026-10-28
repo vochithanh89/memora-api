@@ -3,15 +3,11 @@ import type { Db } from '../db/client'
 import { payments, users } from '../db/schema'
 import { AppError, notFound } from '../lib/errors'
 import { buildPaymentUrl, verifySignature, type VnpayConfig, type VnpayParams } from '../lib/vnpay'
-import {
-  FREE_DECK_LIMIT,
-  getAccess,
-  PREMIUM_DAYS_PER_MONTH,
-  PREMIUM_PRICE_VND,
-  TRIAL_SECONDS,
-} from './premium'
+import { getAccess } from './premium'
+import { getSettings } from './settings'
 
-// Thanh toán gói Premium qua VNPay (F16). Một đơn = 1 tháng (30 ngày) Premium, 99.000đ.
+// Thanh toán gói Premium qua VNPay (F16). Giá và số ngày mỗi đơn là cấu hình runtime (F18, mặc
+// định 99.000đ / 30 ngày); cả hai được chốt vào đơn lúc tạo, đổi cấu hình không ảnh hưởng đơn cũ.
 // Đơn được xác nhận bởi IPN (VNPay gọi server → server) và cả return URL (trình duyệt quay về):
 // cả hai cùng đi qua confirmVnpayPayment(), cập nhật có điều kiện `status = 'pending'` nên
 // chỉ cộng Premium đúng một lần. Khi dev, VNPay không gọi được IPN về localhost → nhờ return URL.
@@ -33,6 +29,7 @@ const paymentColumns = {
   txnRef: payments.txnRef,
   amount: payments.amount,
   months: payments.months,
+  days: payments.days,
   status: payments.status,
   responseCode: payments.responseCode,
   bankCode: payments.bankCode,
@@ -42,7 +39,7 @@ const paymentColumns = {
 
 export async function getPlan(db: Db, env: Env, userId: string) {
   const config = vnpayConfig(env)
-  const [access, history] = await Promise.all([
+  const [access, history, settings] = await Promise.all([
     getAccess(db, userId),
     db
       .select(paymentColumns)
@@ -50,14 +47,15 @@ export async function getPlan(db: Db, env: Env, userId: string) {
       .where(and(eq(payments.userId, userId), sql`${payments.status} <> 'pending'`))
       .orderBy(desc(payments.createdAt))
       .limit(10),
+    getSettings(db),
   ])
   return {
     ...access,
-    price: PREMIUM_PRICE_VND,
+    price: settings.premiumPriceVnd,
     currency: 'VND',
-    days: PREMIUM_DAYS_PER_MONTH,
-    trialSeconds: TRIAL_SECONDS,
-    freeDeckLimit: FREE_DECK_LIMIT,
+    days: settings.premiumDays,
+    trialSeconds: settings.trialMinutes * 60,
+    freeDeckLimit: settings.freeDeckLimit,
     // false: chưa cấu hình VNPay → frontend khóa nút thanh toán
     paymentEnabled: config !== null,
     sandbox: config?.paymentUrl.includes('sandbox') ?? false,
@@ -77,12 +75,13 @@ export async function createCheckout(
   const config = vnpayConfig(env)
   if (!config) throw paymentUnavailable()
 
+  const { premiumPriceVnd: amount, premiumDays: days } = await getSettings(db)
   const txnRef = newTxnRef()
-  await db.insert(payments).values({ userId, txnRef, amount: PREMIUM_PRICE_VND, months: 1 })
+  await db.insert(payments).values({ userId, txnRef, amount, days, months: 1 })
   const paymentUrl = await buildPaymentUrl(config, {
     txnRef,
-    amount: PREMIUM_PRICE_VND,
-    orderInfo: `Thanh toan Memora Premium 1 thang ${txnRef}`,
+    amount,
+    orderInfo: `Thanh toan Memora Premium ${days} ngay ${txnRef}`,
     returnUrl: `${env.APP_URL}/billing/return`,
     ipAddr: opts.ipAddr,
   })
@@ -94,7 +93,8 @@ export type IpnResult = { RspCode: '00' | '01' | '02' | '04' | '97' | '99'; Mess
 
 type ConfirmResult = {
   ipn: IpnResult
-  payment: { id: string; userId: string; status: string } | null
+  // userId null: user đã bị admin xóa (giao dịch vẫn được giữ)
+  payment: { id: string; userId: string | null; status: string } | null
 }
 
 /**
@@ -118,7 +118,7 @@ export async function confirmVnpayPayment(
       userId: payments.userId,
       status: payments.status,
       amount: payments.amount,
-      months: payments.months,
+      days: payments.days,
     })
     .from(payments)
     .where(eq(payments.txnRef, params.vnp_TxnRef ?? ''))
@@ -145,13 +145,13 @@ export async function confirmVnpayPayment(
       // IPN và return URL có thể tới cùng lúc: chỉ một bên cập nhật được
       .where(and(eq(payments.id, payment.id), eq(payments.status, 'pending')))
       .returning({ status: payments.status })
-    if (updated?.status === 'paid') {
+    if (updated?.status === 'paid' && payment.userId) {
       // Còn Premium thì cộng nối tiếp, hết rồi thì tính từ bây giờ
       await tx
         .update(users)
         .set({
           premiumUntil: sql`greatest(coalesce(${users.premiumUntil}, now()), now())
-            + make_interval(days => ${PREMIUM_DAYS_PER_MONTH * payment.months})`,
+            + make_interval(days => ${payment.days})`,
         })
         .where(eq(users.id, payment.userId))
     }

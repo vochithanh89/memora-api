@@ -52,3 +52,19 @@ export function parseCsv(input: string): string[][] {
   // Bỏ dòng trống hoàn toàn
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''))
 }
+
+/**
+ * Ghi CSV theo RFC 4180 (xuống dòng CRLF), có BOM để Excel đọc đúng UTF-8 tiếng Việt. Ô bắt đầu
+ * bằng `= + - @` được thêm `'` để Excel không chạy như công thức (CSV injection).
+ */
+export function toCsv(
+  rows: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>,
+): string {
+  const cell = (value: string | number | null | undefined) => {
+    if (value === null || value === undefined) return ''
+    let text = String(value)
+    if (typeof value === 'string' && /^[=+\-@]/.test(text)) text = `'${text}`
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  }
+  return `\uFEFF${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
+}
