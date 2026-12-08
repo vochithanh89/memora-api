@@ -56,17 +56,24 @@ export function cardStatus(streak: number | null): CardStatus {
  * - Chưa có (SM-2): coi lúc đến hạn là còn nhớ 90%, `p = 0,9^(Δ/I)` với `I` = khoảng ôn
  *   (thẻ học lại trong ngày dùng `I` = 10 phút). Cùng công thức quy đổi SM-2 trong docs/hlr.md mục 7.
  * Δ tính bằng ngày từ lần ôn gần nhất. Cần join `study_progress` của user.
+ * Số mũ bị chặn ở 1000: Postgres báo lỗi underflow thay vì trả 0 khi kết quả quá nhỏ.
  */
 export const recallProbabilitySql = sql<number | null>`(
   case
     when ${studyProgress.lastReviewedAt} is null then null
     when ${studyProgress.halfLife} > 0 then power(
-      2, -extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400 / ${studyProgress.halfLife}
+      2, -least(
+        extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400 / ${studyProgress.halfLife},
+        1000
+      )
     )
     else power(
       0.9,
-      extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400
-        / greatest(${studyProgress.intervalDays}, 10.0 / 1440)
+      least(
+        extract(epoch from now() - ${studyProgress.lastReviewedAt}) / 86400
+          / greatest(${studyProgress.intervalDays}, 10.0 / 1440),
+        1000
+      )
     )
   end
 )::float8`

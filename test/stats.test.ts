@@ -140,4 +140,46 @@ describe('recallProbability on cards', () => {
     }
     expect(study.cards.find((c) => c.id === sm2!.id)!.recallProbability).toBeCloseTo(0.81, 3)
   })
+
+  it('stays near 0 instead of failing for cards left unreviewed for a long time', async () => {
+    const { client, user } = await registerClient()
+    const deck = await createDeck(client)
+    const [forgot, hlr] = await addCards(client, deck.id, ['forgot', 'hlr'])
+    await review(client, forgot!.id, false)
+    await review(client, hlr!.id, true)
+
+    // Thẻ quên có khoảng ôn 10 phút: 60 ngày → 0,9^8640, Postgres báo underflow nếu không chặn
+    const { db, close } = testDb()
+    try {
+      await db
+        .update(studyProgress)
+        .set({
+          lastReviewedAt: sql`now() - interval '60 days'`,
+          dueAt: sql`now() - interval '60 days'`,
+        })
+        .where(and(eq(studyProgress.userId, user.id), eq(studyProgress.cardId, forgot!.id)))
+      await db
+        .update(studyProgress)
+        .set({
+          halfLife: 0.01,
+          lastReviewedAt: sql`now() - interval '60 days'`,
+          dueAt: sql`now() - interval '59 days'`,
+        })
+        .where(and(eq(studyProgress.userId, user.id), eq(studyProgress.cardId, hlr!.id)))
+    } finally {
+      await close()
+    }
+
+    for (const path of [
+      `/v1/decks/${deck.id}/cards`,
+      `/v1/decks/${deck.id}/study?mode=all`,
+      '/v1/reviews/due',
+    ]) {
+      const res = await client.request(path)
+      expect(res.status, path).toBe(200)
+      const { cards } = (await res.json()) as { cards: { recallProbability: number | null }[] }
+      expect(cards).toHaveLength(2)
+      for (const card of cards) expect(card.recallProbability).toBeCloseTo(0, 6)
+    }
+  })
 })
