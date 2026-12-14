@@ -65,6 +65,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Refresh token sống 30 ngày, DB chỉ lưu hash, rotate sau mỗi lần refresh.
   - **Nếu một refresh token đã dùng rồi bị dùng lại, thu hồi toàn bộ token của user đó.**
   - Cả hai đặt trong cookie `httpOnly; Secure; SameSite=Lax`.
+- **App di động:** `/auth/mobile/login`, `/auth/mobile/refresh`, `/auth/mobile/logout` trả / nhận token qua JSON, access token gửi bằng header `Authorization: Bearer`. Refresh trúng grace trả **409** `refresh_in_progress` (không phải 401), app chỉ nên chạy một lần refresh tại một thời điểm. Đăng nhập Google chưa hỗ trợ trên app: tài khoản Google phải đặt mật khẩu ở web trước.
 - **Rate limit:** `/auth/login` và `/auth/register` giới hạn theo IP (Rate Limiting binding).
 - **Nhóm A/B:** lúc đăng ký gán `ab_group = hash(user.id) % 2`. Giá trị này không đổi về sau.
 - **Test:** trùng email, sai mật khẩu, token hết hạn, refresh token bị dùng lại, route cần đăng nhập trả 401.

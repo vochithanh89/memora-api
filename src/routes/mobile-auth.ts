@@ -6,7 +6,12 @@ import { emailSchema, timezoneSchema } from '../lib/schemas'
 import { ACCESS_TOKEN_TTL_SECONDS } from '../lib/tokens'
 import { validate } from '../lib/validate'
 import { authRateLimit } from '../middlewares/rate-limit'
-import { authenticate, issueSession, revokeRefreshToken, rotateRefreshToken } from '../services/auth'
+import {
+  authenticate,
+  issueSession,
+  revokeRefreshToken,
+  rotateRefreshToken,
+} from '../services/auth'
 import { GoogleAuthError, signInWithGoogle, verifyGoogleIdToken } from '../services/google'
 
 const loginBody = z.object({
@@ -69,7 +74,17 @@ export const mobileAuthRoutes = new Hono<AppEnv>()
   .post('/refresh', validate('json', refreshBody), async (c) => {
     const { refreshToken } = c.req.valid('json')
     const result = await rotateRefreshToken(c.var.db, refreshToken, c.env.JWT_SECRET)
-    if (result.status !== 'rotated') {
+    // Token vừa được một request song song rotate (trong 10 giây grace). Khác web, mobile không có
+    // cookie để nhận token mới từ request kia, nên không trả 401 (app sẽ tưởng hết phiên mà đăng xuất):
+    // app giữ phiên, chờ request refresh đang chạy rồi dùng token nó nhận được.
+    if (result.status === 'grace') {
+      throw new AppError(
+        409,
+        'refresh_in_progress',
+        'This refresh token was just rotated by another request',
+      )
+    }
+    if (result.status === 'invalid') {
       throw new AppError(401, 'invalid_refresh_token', 'Session expired, please log in again')
     }
     return c.json({

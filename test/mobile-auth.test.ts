@@ -76,7 +76,34 @@ describe('Mobile Authentication (/v1/auth/mobile/*)', () => {
     expect(meRes.status).toBe(200)
   })
 
-  it('5. rejects an expired refreshToken with 401', async () => {
+  it('4b. returns 409 refresh_in_progress for a token rotated moments ago, keeping the session', async () => {
+    const { email } = await registerClient()
+    const { res: loginRes } = await mobileLogin(email)
+    const { refreshToken } = (await loginRes.json()) as MobileLoginResponse
+
+    const first = await new TestClient().request('/v1/auth/mobile/refresh', {
+      json: { refreshToken },
+    })
+    expect(first.status).toBe(200)
+    const { refreshToken: newRefresh } = (await first.json()) as MobileRefreshResponse
+
+    // Request song song dùng cùng token cũ, vẫn trong thời gian grace
+    const second = await new TestClient().request('/v1/auth/mobile/refresh', {
+      json: { refreshToken },
+    })
+    expect(second.status).toBe(409)
+    expect(((await second.json()) as { error: { code: string } }).error.code).toBe(
+      'refresh_in_progress',
+    )
+
+    // Không bị coi là dùng lại token: phiên mới vẫn refresh được
+    const third = await new TestClient().request('/v1/auth/mobile/refresh', {
+      json: { refreshToken: newRefresh },
+    })
+    expect(third.status).toBe(200)
+  })
+
+  it('5.rejects an expired refreshToken with 401', async () => {
     const { email } = await registerClient()
     const { res: loginRes } = await mobileLogin(email)
     const { refreshToken } = (await loginRes.json()) as MobileLoginResponse
@@ -181,11 +208,11 @@ describe('Mobile Authentication (/v1/auth/mobile/*)', () => {
     })
     expect(okRes.status).toBe(200)
 
-const okBody = (await okRes.json()) as {
-  user: { id: string; email: string }
-}
+    const okBody = (await okRes.json()) as {
+      user: { id: string; email: string }
+    }
 
-expect(okBody).toMatchObject({ user: { email } })
+    expect(okBody).toMatchObject({ user: { email } })
 
     // Invalid Bearer header must fail with 401 even if a valid cookie is also present
     const badBearerWithCookie = await client.request('/v1/me', {
@@ -195,10 +222,10 @@ expect(okBody).toMatchObject({ user: { email } })
 
     // Expired Bearer token fails with 401
     const expiredToken = await signAccessToken(
-  okBody.user.id,
-  env.JWT_SECRET,
-  Date.now() - 60 * 60 * 1000,
-)
+      okBody.user.id,
+      env.JWT_SECRET,
+      Date.now() - 60 * 60 * 1000,
+    )
     const expiredRes = await new TestClient().request('/v1/me', {
       headers: { Authorization: `Bearer ${expiredToken}` },
     })
