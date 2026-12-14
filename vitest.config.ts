@@ -25,6 +25,10 @@ export default defineConfig({
         bindings: {
           APP_ENV: 'test',
           APP_URL: 'http://app.test',
+          WEB_APP_URL: '',
+          MOBILE_APP_URL: '',
+          MOBILE_PASSWORD_RESET_URL: '',
+          MOBILE_BILLING_RETURN_URL: 'https://api.memora.test/v1/billing/vnpay/mobile-redirect',
           JWT_SECRET: 'test-secret',
           // Có key để đi qua nhánh gọi Gemini thật; test/fakes.ts chặn request đó.
           LLM_API_KEY: 'test-llm-key',

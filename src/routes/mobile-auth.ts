@@ -2,11 +2,12 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../env'
 import { AppError } from '../lib/errors'
-import { emailSchema } from '../lib/schemas'
+import { emailSchema, timezoneSchema } from '../lib/schemas'
 import { ACCESS_TOKEN_TTL_SECONDS } from '../lib/tokens'
 import { validate } from '../lib/validate'
 import { authRateLimit } from '../middlewares/rate-limit'
 import { authenticate, issueSession, revokeRefreshToken, rotateRefreshToken } from '../services/auth'
+import { GoogleAuthError, signInWithGoogle, verifyGoogleIdToken } from '../services/google'
 
 const loginBody = z.object({
   email: emailSchema,
@@ -15,6 +16,11 @@ const loginBody = z.object({
 
 const refreshBody = z.object({
   refreshToken: z.string().min(1).max(200),
+})
+
+const googleBody = z.object({
+  idToken: z.string().min(1).max(4096),
+  timezone: timezoneSchema.optional(),
 })
 
 /**
@@ -27,6 +33,31 @@ export const mobileAuthRoutes = new Hono<AppEnv>()
     const db = c.var.db
     const user = await authenticate(db, email, password)
     const tokens = await issueSession(db, user.id, c.env.JWT_SECRET)
+    return c.json({
+      user,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      tokenType: 'Bearer' as const,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    })
+  })
+  .post('/google', authRateLimit, validate('json', googleBody), async (c) => {
+    const { idToken, timezone } = c.req.valid('json')
+    let profile
+    try {
+      profile = await verifyGoogleIdToken(c.env, idToken)
+    } catch (err) {
+      if (err instanceof GoogleAuthError) {
+        if (err.code === 'google_email_unverified') {
+          throw new AppError(403, 'google_email_unverified', err.message)
+        }
+        throw new AppError(401, 'invalid_google_token', err.message)
+      }
+      throw err
+    }
+
+    const user = await signInWithGoogle(c.var.db, profile, timezone)
+    const tokens = await issueSession(c.var.db, user.id, c.env.JWT_SECRET)
     return c.json({
       user,
       accessToken: tokens.accessToken,

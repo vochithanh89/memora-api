@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import { users } from '../db/schema'
 import { resetPasswordMessage, verifyEmailMessage } from '../emails/templates'
+import type { WorkerEnv } from '../env'
 import { sendEmail } from '../lib/email'
 import { AppError } from '../lib/errors'
 import { hashPassword } from '../lib/password'
@@ -9,10 +10,73 @@ import { revokeAllSessions } from './auth'
 import { consumeEmailToken, issueEmailToken } from './email-tokens'
 import { publicUserColumns, type PublicUser } from './users'
 
+export type AuthPlatform = 'web' | 'mobile'
+export type VerificationPlatform = AuthPlatform
+
 const invalidToken = () => new AppError(400, 'invalid_token', 'This link is invalid or has expired')
 
+function appendTokenQuery(base: string, token: string): string {
+  const separator = base.includes('?') ? '&' : '?'
+  return `${base}${separator}token=${encodeURIComponent(token)}`
+}
+
+export function resolveVerificationBaseUrl(env: WorkerEnv, platform: AuthPlatform): string {
+  if (platform === 'mobile') {
+    const mobileBase = env.MOBILE_APP_URL?.trim().replace(/\/+$/, '')
+    if (!mobileBase) {
+      throw new AppError(
+        500,
+        'mobile_verification_unavailable',
+        'MOBILE_APP_URL is not configured',
+      )
+    }
+    return mobileBase
+  }
+  return (env.WEB_APP_URL?.trim() || env.APP_URL).replace(/\/+$/, '')
+}
+
+export function buildVerificationUrl(
+  env: WorkerEnv,
+  token: string,
+  platform: AuthPlatform = 'web',
+): string {
+  const base = resolveVerificationBaseUrl(env, platform)
+  return appendTokenQuery(platform === 'mobile' ? base : `${base}/verify-email`, token)
+}
+
+export function resolvePasswordResetBaseUrl(env: WorkerEnv, platform: AuthPlatform): string {
+  if (platform === 'mobile') {
+    const mobileBase = env.MOBILE_PASSWORD_RESET_URL?.trim().replace(/\/+$/, '')
+    if (!mobileBase) {
+      throw new AppError(
+        500,
+        'mobile_password_reset_unavailable',
+        'MOBILE_PASSWORD_RESET_URL is not configured',
+      )
+    }
+    return mobileBase
+  }
+  return (env.WEB_APP_URL?.trim() || env.APP_URL).replace(/\/+$/, '')
+}
+
+export function buildPasswordResetUrl(
+  env: WorkerEnv,
+  token: string,
+  platform: AuthPlatform = 'web',
+): string {
+  const base = resolvePasswordResetBaseUrl(env, platform)
+  return appendTokenQuery(platform === 'mobile' ? base : `${base}/reset-password`, token)
+}
+
 /** Gửi (lại) email xác thực nếu user tồn tại và chưa xác thực. Im lặng trong mọi trường hợp khác. */
-export async function sendVerificationEmail(db: Db, env: Env, email: string) {
+export async function sendVerificationEmail(
+  db: Db,
+  env: WorkerEnv,
+  email: string,
+  platform: AuthPlatform = 'web',
+) {
+  resolveVerificationBaseUrl(env, platform)
+
   const [user] = await db
     .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
@@ -21,7 +85,7 @@ export async function sendVerificationEmail(db: Db, env: Env, email: string) {
 
   const token = await issueEmailToken(db, user.id, 'verify_email')
   if (!token) return
-  const url = `${env.APP_URL}/verify-email?token=${encodeURIComponent(token)}`
+  const url = buildVerificationUrl(env, token, platform)
   await sendEmail(env, verifyEmailMessage(user.email, user.name, url))
 }
 
@@ -40,7 +104,14 @@ export async function verifyEmail(db: Db, token: string): Promise<PublicUser> {
 }
 
 /** Gửi email đặt lại mật khẩu. Không báo email có tồn tại hay không. */
-export async function requestPasswordReset(db: Db, env: Env, email: string) {
+export async function requestPasswordReset(
+  db: Db,
+  env: WorkerEnv,
+  email: string,
+  platform: AuthPlatform = 'web',
+) {
+  resolvePasswordResetBaseUrl(env, platform)
+
   const [user] = await db
     .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
@@ -49,7 +120,7 @@ export async function requestPasswordReset(db: Db, env: Env, email: string) {
 
   const token = await issueEmailToken(db, user.id, 'reset_password')
   if (!token) return
-  const url = `${env.APP_URL}/reset-password?token=${encodeURIComponent(token)}`
+  const url = buildPasswordResetUrl(env, token, platform)
   await sendEmail(env, resetPasswordMessage(user.email, user.name, url))
 }
 
