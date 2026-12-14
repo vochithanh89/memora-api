@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCards, createDeck, registerClient, TestClient } from './helpers'
+import { addCards, createDeck, registerClient, registerOnboardedClient, TestClient } from './helpers'
 
 type DeckResponse = {
   id: string
@@ -52,7 +52,7 @@ describe('decks', () => {
   })
 
   it('lists only my decks with pagination, search and sorting', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const { client: other } = await registerClient()
     await createDeck(other, { title: 'Không phải của tôi' })
     for (const title of ['Động vật', 'Du lịch', 'Công nghệ', 'Thời tiết', '100% đúng_ý']) {

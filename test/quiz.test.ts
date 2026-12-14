@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { reviewLogs } from '../src/db/schema'
-import { addCards, createDeck, registerClient, review, testDb, type TestClient } from './helpers'
+import { addCards, createDeck, registerOnboardedClient, review, testDb, type TestClient } from './helpers'
 
 type Question = {
   cardId: string
@@ -22,7 +22,7 @@ const WORDS = ['apple', 'book', 'cat', 'dog', 'egg', 'fish']
 
 describe('GET /v1/decks/:id/quiz', () => {
   it('builds 4-option questions with the correct answer index', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const deck = await createDeck(client)
     await addCards(client, deck.id, WORDS)
 
@@ -41,7 +41,7 @@ describe('GET /v1/decks/:id/quiz', () => {
   })
 
   it('asks for the word when the direction is meaning_to_word', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const deck = await createDeck(client)
     await addCards(client, deck.id, WORDS)
 
@@ -55,7 +55,7 @@ describe('GET /v1/decks/:id/quiz', () => {
   })
 
   it('puts "not remembered" cards first', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const deck = await createDeck(client)
     const cards = await addCards(client, deck.id, WORDS)
     const forgotten = cards.find((c) => c.word === 'dog')!
@@ -66,7 +66,7 @@ describe('GET /v1/decks/:id/quiz', () => {
   })
 
   it('borrows distractors from other decks when the deck is small', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const small = await createDeck(client, { title: 'Small' })
     await addCards(client, small.id, ['sun', 'moon'])
 
@@ -85,7 +85,7 @@ describe('GET /v1/decks/:id/quiz', () => {
   })
 
   it('needs at least 2 cards', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const deck = await createDeck(client)
     await addCards(client, deck.id, ['lonely'])
     const { res } = await getQuiz(client, deck.id)
@@ -96,17 +96,17 @@ describe('GET /v1/decks/:id/quiz', () => {
   })
 
   it("returns 404 for another user's deck and validates the query", async () => {
-    const owner = await registerClient()
+    const owner = await registerOnboardedClient()
     const deck = await createDeck(owner.client)
     await addCards(owner.client, deck.id, WORDS)
-    const { client: stranger } = await registerClient()
+    const { client: stranger } = await registerOnboardedClient()
     expect((await getQuiz(stranger, deck.id)).res.status).toBe(404)
     expect((await getQuiz(owner.client, deck.id, '?count=0')).res.status).toBe(400)
     expect((await getQuiz(owner.client, deck.id, '?direction=sideways')).res.status).toBe(400)
   })
 
   it('records quiz answers as reviews with source = quiz', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const deck = await createDeck(client)
     await addCards(client, deck.id, WORDS)
     const { body } = await getQuiz(client, deck.id, '?count=1')

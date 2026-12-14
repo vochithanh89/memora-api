@@ -74,6 +74,19 @@ export async function registerClient(overrides: Record<string, unknown> = {}) {
   return { client, email, user }
 }
 
+/** Bỏ qua onboarding cho client test. */
+export async function skipOnboarding(client: TestClient) {
+  const res = await client.request('/v1/me/learning-profile/skip', { method: 'POST' })
+  if (res.status !== 204) throw new Error(`skip onboarding failed: ${res.status} ${await res.text()}`)
+}
+
+/** Đăng ký + xác thực email + bỏ qua onboarding để kích hoạt Trial khi test tính năng sau onboarding. */
+export async function registerOnboardedClient(overrides: Record<string, unknown> = {}) {
+  const result = await registerClient(overrides)
+  await skipOnboarding(result.client)
+  return result
+}
+
 export type TestDeck = { id: string; title: string; cardCount: number }
 
 /** Tạo deck cho client đang đăng nhập. */

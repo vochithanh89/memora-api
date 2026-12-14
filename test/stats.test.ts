@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { reviewLogs, studyProgress } from '../src/db/schema'
 import { FORGETTING_BUCKETS } from '../src/services/stats'
-import { addCards, createDeck, registerClient, review, testDb, type TestClient } from './helpers'
+import { addCards, createDeck, registerOnboardedClient, review, testDb, type TestClient } from './helpers'
 
 type Day = { date: string; reviews: number; recalled: number; newCards: number }
 type Bucket = { label: string; reviews: number; recallRate: number | null }
@@ -24,7 +24,7 @@ const vnDate = (back = 0) =>
 
 describe('GET /v1/stats/timeline', () => {
   it('counts reviews per local day, including days without study', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const deck = await createDeck(client)
     const [a, b, c] = await addCards(client, deck.id, ['one', 'two', 'three'])
     await review(client, a!.id, true)
@@ -52,7 +52,7 @@ describe('GET /v1/stats/timeline', () => {
   })
 
   it('validates the range', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     expect((await client.request('/v1/stats/timeline?days=0')).status).toBe(400)
     expect((await client.request('/v1/stats/forgetting-curve?days=999')).status).toBe(400)
   })
@@ -60,7 +60,7 @@ describe('GET /v1/stats/timeline', () => {
 
 describe('GET /v1/stats/forgetting-curve', () => {
   it('groups flashcard reviews by days since the previous review', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const deck = await createDeck(client)
     const [card] = await addCards(client, deck.id, ['curve'])
 
@@ -103,7 +103,7 @@ describe('GET /v1/stats/forgetting-curve', () => {
 
 describe('recallProbability on cards', () => {
   it('is null for new cards and decays with time since the last review', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const deck = await createDeck(client)
     const [fresh, sm2, hlr] = await addCards(client, deck.id, ['fresh', 'sm2', 'hlr'])
     await review(client, sm2!.id, true)
@@ -142,7 +142,7 @@ describe('recallProbability on cards', () => {
   })
 
   it('stays near 0 instead of failing for cards left unreviewed for a long time', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const deck = await createDeck(client)
     const [forgot, hlr] = await addCards(client, deck.id, ['forgot', 'hlr'])
     await review(client, forgot!.id, false)

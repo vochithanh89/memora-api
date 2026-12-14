@@ -1,6 +1,6 @@
 import { count, eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { decks, users } from '../db/schema'
+import { decks, learnerProfiles, users } from '../db/schema'
 import { AppError } from '../lib/errors'
 import { getSettings, trialSecondsSql } from './settings'
 
@@ -20,6 +20,9 @@ const MAX_SECONDS_PER_BEAT = 60
 
 export const isPremiumSql = sql<boolean>`coalesce(${users.premiumUntil} > now(), false)`
 export const trialSecondsLeftSql = sql<number>`greatest(0, ${trialSecondsSql} - ${users.trialUsedSeconds})::int`
+export const hasOnboardedSql = sql<boolean>`exists (
+  select 1 from ${learnerProfiles} where ${learnerProfiles.userId} = ${users.id}
+)`
 
 export type Access = {
   isPremium: boolean
@@ -27,16 +30,33 @@ export type Access = {
   trialSecondsLeft: number
 }
 
-export async function getAccess(db: Db, userId: string): Promise<Access> {
+type AccessState = Access & {
+  hasOnboarded: boolean
+}
+
+async function getAccessState(db: Db, userId: string): Promise<AccessState> {
   const [row] = await db
     .select({
       isPremium: isPremiumSql,
       premiumUntil: users.premiumUntil,
       trialSecondsLeft: trialSecondsLeftSql,
+      hasOnboarded: hasOnboardedSql,
     })
     .from(users)
     .where(eq(users.id, userId))
-  return row ?? { isPremium: false, premiumUntil: null, trialSecondsLeft: 0 }
+  return (
+    row ?? {
+      isPremium: false,
+      premiumUntil: null,
+      trialSecondsLeft: 0,
+      hasOnboarded: false,
+    }
+  )
+}
+
+export async function getAccess(db: Db, userId: string): Promise<Access> {
+  const { isPremium, premiumUntil, trialSecondsLeft } = await getAccessState(db, userId)
+  return { isPremium, premiumUntil, trialSecondsLeft }
 }
 
 /**
@@ -57,6 +77,7 @@ export async function recordTrialUsage(db: Db, userId: string): Promise<Access> 
     .where(
       sql`${users.id} = ${userId}
         and not ${isPremiumSql}
+        and ${hasOnboardedSql}
         and ${users.trialUsedSeconds} < ${trialSecondsSql}`,
     )
   return getAccess(db, userId)
@@ -65,21 +86,21 @@ export async function recordTrialUsage(db: Db, userId: string): Promise<Access> 
 export const premiumRequired = () =>
   new AppError(402, 'premium_required', 'This feature requires Memora Premium')
 
-/** Premium hoặc còn thời gian dùng thử (đồng thời tính giờ dùng thử); không thì 402. */
+/** Premium hoặc đã onboarding & còn thời gian dùng thử (đồng thời tính giờ dùng thử); không thì 402. */
 export async function assertPremiumAccess(db: Db, userId: string) {
-  const access = await getAccess(db, userId)
+  const access = await getAccessState(db, userId)
   if (access.isPremium) return
-  if (access.trialSecondsLeft > 0) {
+  if (access.hasOnboarded && access.trialSecondsLeft > 0) {
     await recordTrialUsage(db, userId)
     return
   }
   throw premiumRequired()
 }
 
-/** Gói miễn phí (hết dùng thử, chưa mua) chỉ được tạo tối đa `freeDeckLimit` bộ từ. */
+/** Gói miễn phí (hoặc chưa onboarding, chưa mua) chỉ được tạo tối đa `freeDeckLimit` bộ từ. */
 export async function assertCanCreateDeck(db: Db, userId: string) {
-  const access = await getAccess(db, userId)
-  if (access.isPremium || access.trialSecondsLeft > 0) return
+  const access = await getAccessState(db, userId)
+  if (access.isPremium || (access.hasOnboarded && access.trialSecondsLeft > 0)) return
   const [row] = await db.select({ n: count() }).from(decks).where(eq(decks.userId, userId))
   const { freeDeckLimit } = await getSettings(db)
   if ((row?.n ?? 0) >= freeDeckLimit) {

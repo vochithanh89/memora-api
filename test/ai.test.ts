@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { aiGenerationLogs } from '../src/db/schema'
 import { AI_DAILY_LIMIT } from '../src/services/ai'
 import { geminiCalls, geminiJson, mockGemini } from './fakes'
-import { registerClient, testDb, TestClient } from './helpers'
+import { registerOnboardedClient, testDb, TestClient } from './helpers'
 
 const card = (word: string, extra: Record<string, unknown> = {}) => ({
   word,
@@ -37,7 +37,7 @@ const TEXT =
 
 describe('POST /v1/ai/autofill', () => {
   it('fills a card with Gemini and counts one use of the daily quota', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const word = `serendipity${crypto.randomUUID().slice(0, 8)}`
     // Model quên dấu gạch chéo của IPA: API tự thêm
     mockGemini(() => geminiJson(card(word, { ipa: 'ˌser.ənˈdɪp.ə.ti' })))
@@ -59,13 +59,13 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('serves the same word from cache without calling Gemini or using quota', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const word = `cache${crypto.randomUUID().slice(0, 8)}`
     mockGemini(() => geminiJson(card(word)))
     await autofill(client, word)
 
     // Khác hoa thường / khoảng trắng vẫn trúng cache, kể cả với người học khác
-    const { client: other, user: otherUser } = await registerClient()
+    const { client: other, user: otherUser } = await registerOnboardedClient()
     const res = await autofill(other, `  ${word.toUpperCase()} `)
     const body = (await res.json()) as AutofillResponse
     expect(body.cached).toBe(true)
@@ -81,7 +81,7 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('retries once on invalid output, then fails with ai_failed and logs the error', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     mockGemini(() => geminiJson('not json {'))
 
     const res = await autofill(client, `broken${crypto.randomUUID().slice(0, 8)}`)
@@ -94,7 +94,7 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('rejects output that does not match the schema', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const word = `schema${crypto.randomUUID().slice(0, 8)}`
     mockGemini(() => geminiJson(card(word, { partOfSpeech: 'gerund' })))
     expect((await autofill(client, word)).status).toBe(502)
@@ -102,7 +102,7 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('retries after a 429 from Gemini', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const word = `busy${crypto.randomUUID().slice(0, 8)}`
     let calls = 0
     mockGemini(() =>
@@ -114,7 +114,7 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('stops at the daily quota', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const { db, close } = testDb()
     try {
       await db.insert(aiGenerationLogs).values(
@@ -140,7 +140,7 @@ describe('POST /v1/ai/autofill', () => {
   })
 
   it('validates input and requires authentication', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     expect((await autofill(client, '')).status).toBe(400)
     expect((await autofill(client, 'word', 'vietnamese')).status).toBe(400)
     expect((await autofill(new TestClient(), 'word')).status).toBe(401)
@@ -149,7 +149,7 @@ describe('POST /v1/ai/autofill', () => {
 
 describe('POST /v1/ai/text-to-deck', () => {
   it('extracts cards from a text, removing duplicate words', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const text = `${TEXT} ${crypto.randomUUID()}`
     mockGemini(() =>
       geminiJson({
@@ -174,7 +174,7 @@ describe('POST /v1/ai/text-to-deck', () => {
   })
 
   it('limits the text length', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const tooShort = await client.request('/v1/ai/text-to-deck', { json: { text: 'hi' } })
     expect(tooShort.status).toBe(400)
     const tooLong = await client.request('/v1/ai/text-to-deck', {
@@ -187,7 +187,7 @@ describe('POST /v1/ai/text-to-deck', () => {
 
 describe('GET /v1/ai/quota', () => {
   it('starts with the full daily quota', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const res = await client.request('/v1/ai/quota')
     expect(await res.json()).toEqual({ limit: AI_DAILY_LIMIT, used: 0, remaining: AI_DAILY_LIMIT })
   })
