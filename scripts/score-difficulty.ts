@@ -36,7 +36,7 @@ try {
     select distinct w.word from (
       select word_normalized as word from cards
       union
-      select lower(regexp_replace(trim(word), '\s+', ' ', 'g')) from library_cards
+      select lower(regexp_replace(trim(word), '\\s+', ' ', 'g')) from library_cards
     ) w
     left join word_difficulty d on d.word = w.word and d.language = ${DIFFICULTY_LANGUAGE}
     where d.word is null
