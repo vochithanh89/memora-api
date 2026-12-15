@@ -2,10 +2,25 @@ import { eq, sql, type SQL } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { payments, users } from '../src/db/schema'
 import { hmacSha512, signData } from '../src/lib/vnpay'
-import { createDeck, registerClient, testDb, type TestClient } from './helpers'
+import {
+  createDeck,
+  PASSWORD,
+  registerClient,
+  registerOnboardedClient,
+  skipOnboarding,
+  testDb,
+  TestClient,
+} from './helpers'
 
 // Trùng với vitest.config.ts
 const HASH_SECRET = 'test-vnpay-secret'
+
+/**
+ * Heartbeat cộng số giây thật giữa hai nhịp (làm tròn), nên lúc nhiều file test chạy song song
+ * có thể lệch 1–2 giây so với khoảng đã đặt cho `trialBeatAt`.
+ */
+const expectSecondsNear = (actual: number, expected: number) =>
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(2)
 
 type Me = { isPremium: boolean; premiumUntil: string | null; trialSecondsLeft: number }
 
@@ -70,7 +85,7 @@ describe('F16 — dùng thử Premium', () => {
   })
 
   it('heartbeat chỉ tính khoảng giữa hai nhịp gần nhau, tối đa 60 giây mỗi nhịp', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     const beat = async () => {
       const res = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
       expect(res.status).toBe(200)
@@ -99,7 +114,7 @@ describe('F16 — dùng thử Premium', () => {
   })
 
   it('gọi tính năng Premium trong lúc dùng thử cũng được tính giờ', async () => {
-    const { client, user } = await registerClient()
+    const { client, user } = await registerOnboardedClient()
     await setUser(user.id, { trialBeatAt: sql`now() - interval '40 seconds'` })
     const res = await client.request('/v1/stats/timeline')
     expect(res.status).toBe(200)
@@ -152,6 +167,119 @@ describe('F16 — gói miễn phí', () => {
 
     await setUser(user.id, { premiumUntil: sql`now() - interval '1 minute'` })
     expect((await client.request('/v1/stats/timeline')).status).toBe(402)
+  })
+})
+
+describe('W-08B — Trial Activation & Premium Access Protection', () => {
+  it('chặn quyền Premium Trial, freeDeckLimit và không cập nhật trialBeatAt/trialUsedSeconds trước onboarding', async () => {
+    const { client, user } = await registerClient()
+    const deck = await createDeck(client, { title: 'Deck 1' })
+
+    // Các API yêu cầu Premium đều bị từ chối với 402
+    const locked = [
+      client.request('/v1/ai/autofill', { json: { word: 'apple' } }),
+      client.request('/v1/ai/text-to-deck', { json: { text: 'x'.repeat(40) } }),
+      client.request(`/v1/decks/${deck.id}/quiz`),
+      client.request('/v1/stats/timeline'),
+      client.request('/v1/stats/forgetting-curve'),
+      client.request(`/v1/library/${crypto.randomUUID()}/add`, { method: 'POST' }),
+    ]
+    for (const res of await Promise.all(locked)) {
+      expect(res.status).toBe(402)
+      expect(await res.json()).toMatchObject({ error: { code: 'premium_required' } })
+    }
+
+    // Không cho vượt freeDeckLimit bằng Trial trước onboarding
+    await createDeck(client, { title: 'Deck 2' })
+    await createDeck(client, { title: 'Deck 3' })
+    const fourthDeck = await client.request('/v1/decks', { json: { title: 'Deck 4' } })
+    expect(fourthDeck.status).toBe(402)
+    expect(await fourthDeck.json()).toMatchObject({ error: { code: 'free_deck_limit' } })
+
+    // Heartbeat trước onboarding không ghi trialBeatAt và không tăng trialUsedSeconds
+    const beat1 = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    expect(beat1.status).toBe(200)
+    expect(await beat1.json()).toMatchObject({ isPremium: false, trialSecondsLeft: 600 })
+
+    const { db, close } = testDb()
+    try {
+      const [row] = await db
+        .select({ trialUsedSeconds: users.trialUsedSeconds, trialBeatAt: users.trialBeatAt })
+        .from(users)
+        .where(eq(users.id, user.id))
+      expect(row).toEqual({ trialUsedSeconds: 0, trialBeatAt: null })
+    } finally {
+      await close()
+    }
+  })
+
+  it('mở khóa Premium Trial và heartbeat ngay sau khi Save learning profile', async () => {
+    const { client, user } = await registerClient()
+
+    const saveRes = await client.request('/v1/me/learning-profile', {
+      method: 'PUT',
+      json: {
+        level: 'A2',
+        targetLevel: 'B1',
+        goals: ['communication'],
+        interests: ['daily_life'],
+        dailyMinutes: 10,
+        ageGroup: 'adults',
+      },
+    })
+    expect(saveRes.status).toBe(200)
+
+    expect((await client.request('/v1/stats/timeline')).status).toBe(200)
+    const beat1 = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    expect(beat1.status).toBe(200)
+    expect(await beat1.json()).toMatchObject({ trialSecondsLeft: 600 })
+
+    await setUser(user.id, { trialBeatAt: sql`now() - interval '25 seconds'` })
+    const beat2 = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    expect(beat2.status).toBe(200)
+    expectSecondsNear(((await beat2.json()) as { trialSecondsLeft: number }).trialSecondsLeft, 575)
+  })
+
+  it('mở khóa Premium Trial và heartbeat ngay sau khi Skip onboarding', async () => {
+    const { client, user } = await registerClient()
+    await skipOnboarding(client)
+
+    expect((await client.request('/v1/stats/timeline')).status).toBe(200)
+    await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    await setUser(user.id, { trialBeatAt: sql`now() - interval '20 seconds'` })
+    const beat = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    expectSecondsNear(((await beat.json()) as { trialSecondsLeft: number }).trialSecondsLeft, 580)
+  })
+
+  it('giữ nguyên Paid Premium, Admin bypass, không reset khi logout/login và không double-count', async () => {
+    // 1. Paid Premium với needsOnboarding=true vẫn hoạt động
+    const paid = await registerClient()
+    await setUser(paid.user.id, { premiumUntil: sql`now() + interval '3 days'` })
+    expect((await paid.client.request('/v1/stats/timeline')).status).toBe(200)
+
+    // 2. Admin với needsOnboarding=true vẫn hoạt động (Admin bypass)
+    const admin = await registerClient()
+    await setUser(admin.user.id, { role: 'admin' })
+    expect((await admin.client.request('/v1/stats/timeline')).status).toBe(200)
+
+    // 3. Logout/login lại không reset trialUsedSeconds & nhiều heartbeat không double-count
+    const learner = await registerOnboardedClient()
+    await learner.client.request('/v1/me/trial/heartbeat', { method: 'POST' })
+    await setUser(learner.user.id, { trialBeatAt: sql`now() - interval '30 seconds'` })
+    await Promise.all([
+      learner.client.request('/v1/me/trial/heartbeat', { method: 'POST' }),
+      learner.client.request('/v1/me/trial/heartbeat', { method: 'POST' }),
+    ])
+    const afterDoubleBeat = (await me(learner.client)).trialSecondsLeft
+    expectSecondsNear(afterDoubleBeat, 570)
+
+    await learner.client.request('/v1/auth/logout', { method: 'POST' })
+    const reloginClient = new TestClient()
+    const loginRes = await reloginClient.request('/v1/auth/login', {
+      json: { email: learner.email, password: PASSWORD },
+    })
+    expect(loginRes.status).toBe(200)
+    expect((await me(reloginClient)).trialSecondsLeft).toBe(afterDoubleBeat)
   })
 })
 
@@ -276,5 +404,135 @@ describe('F16 — thanh toán VNPay', () => {
       (await client.request(`/v1/billing/vnpay/return?${await vnpayCallback(txnRef, {}, 'bad')}`))
         .status,
     ).toBe(404)
+  })
+
+  it('CP21: checkout platform omitted & platform=web preserve Web Return URL', async () => {
+    const { client } = await registerClient()
+
+    const omitted = await checkout(client)
+    const omittedUrl = new URL(omitted.paymentUrl)
+    expect(omittedUrl.searchParams.get('vnp_ReturnUrl')).toBe('http://app.test/billing/return')
+
+    const explicitWebRes = await client.request('/v1/billing/checkout', {
+      method: 'POST',
+      json: { platform: 'web' },
+    })
+    expect(explicitWebRes.status).toBe(201)
+    const explicitWeb = (await explicitWebRes.json()) as { paymentUrl: string; txnRef: string }
+    expect(new URL(explicitWeb.paymentUrl).searchParams.get('vnp_ReturnUrl')).toBe(
+      'http://app.test/billing/return',
+    )
+  })
+
+  it('CP21: checkout chọn Return URL theo platform, suy ra từ APP_URL', async () => {
+    const { client } = await registerClient()
+    const returnUrl = async (init: Parameters<TestClient['request']>[1]) => {
+      const res = await client.request('/v1/billing/checkout', { method: 'POST', ...init })
+      expect(res.status).toBe(201)
+      const { paymentUrl } = (await res.json()) as { paymentUrl: string }
+      return new URL(paymentUrl).searchParams.get('vnp_ReturnUrl')
+    }
+
+    // Mobile: trang chuyển tiếp của API, đi qua proxy /api của frontend
+    expect(await returnUrl({ json: { platform: 'mobile' } })).toBe(
+      'http://app.test/api/v1/billing/vnpay/mobile-redirect',
+    )
+    // Web gọi không có body như trước
+    expect(await returnUrl({})).toBe('http://app.test/billing/return')
+    expect(await returnUrl({ json: {} })).toBe('http://app.test/billing/return')
+
+    const bad = await client.request('/v1/billing/checkout', { json: { platform: 'tv' } })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toMatchObject({ error: { code: 'validation_error' } })
+  })
+
+  it('CP21: mobile-redirect bridge preserves vnp_* params, uses fixed memora://billing/return, and does not update DB', async () => {
+    const { client } = await registerClient()
+    const { txnRef } = await checkout(client)
+    const query = await vnpayCallback(txnRef)
+
+    const res = await client.request(
+      `/v1/billing/vnpay/mobile-redirect?${query}&redirect=https://evil.example&next=http://bad.test`,
+    )
+    expect(res.status).toBe(302)
+    const location = res.headers.get('location')
+    expect(location).toBeTruthy()
+    expect(location!.startsWith('memora://billing/return?')).toBe(true)
+    const parsed = new URL(location!)
+    expect(parsed.searchParams.get('vnp_TxnRef')).toBe(txnRef)
+    expect(parsed.searchParams.get('vnp_SecureHash')).toBeTruthy()
+    expect(parsed.searchParams.get('redirect')).toBeNull()
+    expect(parsed.searchParams.get('next')).toBeNull()
+
+    const html = await res.text()
+    expect(html).toContain('memora://billing/return')
+
+    // Bridge must not confirm payment or grant Premium
+    expect((await me(client)).isPremium).toBe(false)
+    const statusRes = await client.request(`/v1/billing/payments/${txnRef}`)
+    expect(statusRes.status).toBe(200)
+    expect((await statusRes.json()) as { payment: { status: string } }).toMatchObject({
+      payment: { txnRef, status: 'pending' },
+    })
+  })
+
+  it('CP21: GET /v1/billing/payments/:txnRef returns pending/paid/failed for owner and 404 for others or unknown', async () => {
+    const { client } = await registerClient()
+    const { client: other } = await registerClient()
+
+    // 1. Pending payment
+    const pendingCheckout = await checkout(client)
+    const pendingRes = await client.request(`/v1/billing/payments/${pendingCheckout.txnRef}`)
+    expect(pendingRes.status).toBe(200)
+    expect(await pendingRes.json()).toMatchObject({
+      payment: { txnRef: pendingCheckout.txnRef, status: 'pending', amount: 99000 },
+      access: { isPremium: false },
+    })
+
+    // 2. Another user & unknown txnRef -> 404
+    expect((await other.request(`/v1/billing/payments/${pendingCheckout.txnRef}`)).status).toBe(404)
+    expect((await client.request('/v1/billing/payments/MEMDOESNOTEXIST')).status).toBe(404)
+
+    // 3. Paid payment
+    const paidQuery = await vnpayCallback(pendingCheckout.txnRef)
+    expect((await ipn(client, paidQuery)).RspCode).toBe('00')
+    const paidRes = await client.request(`/v1/billing/payments/${pendingCheckout.txnRef}`)
+    expect(paidRes.status).toBe(200)
+    expect(await paidRes.json()).toMatchObject({
+      payment: { txnRef: pendingCheckout.txnRef, status: 'paid' },
+      access: { isPremium: true },
+    })
+
+    // 4. Failed payment
+    const failedCheckout = await checkout(client)
+    const failedQuery = await vnpayCallback(failedCheckout.txnRef, {
+      vnp_ResponseCode: '24',
+      vnp_TransactionStatus: '02',
+    })
+    expect((await ipn(client, failedQuery)).RspCode).toBe('00')
+    const failedRes = await client.request(`/v1/billing/payments/${failedCheckout.txnRef}`)
+    expect(failedRes.status).toBe(200)
+    expect(await failedRes.json()).toMatchObject({
+      payment: { txnRef: failedCheckout.txnRef, status: 'failed', responseCode: '24' },
+    })
+  })
+
+  it('CP21: concurrent IPN and Return never grant Premium twice', async () => {
+    const { client } = await registerClient()
+    const { txnRef } = await checkout(client)
+    const query = await vnpayCallback(txnRef)
+
+    const [ipnRes, returnRes] = await Promise.all([
+      client.request(`/v1/billing/vnpay/ipn?${query}`),
+      client.request(`/v1/billing/vnpay/return?${query}`),
+    ])
+
+    expect(ipnRes.status).toBe(200)
+    expect(returnRes.status).toBe(200)
+    const user = await me(client)
+    expect(user.isPremium).toBe(true)
+    const days = (new Date(user.premiumUntil!).getTime() - Date.now()) / 86_400_000
+    expect(days).toBeGreaterThan(29.9)
+    expect(days).toBeLessThanOrEqual(30)
   })
 })

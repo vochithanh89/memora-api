@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { adminAuditLogs, aiCache, decks, users, wordDifficulty } from '../src/db/schema'
-import { addCards, createDeck, registerClient, review, testDb, TestClient } from './helpers'
+import { addCards, createDeck, registerClient, registerOnboardedClient, review, testDb, TestClient } from './helpers'
 
 // F18 đợt 2–3: nội dung (thư viện, độ khó từ, kết quả AI) và hệ thống (cấu hình, trạng thái, log AI).
 // Test chạy song song trên cùng DB: chỉ đổi cấu hình không test nào khác dựa vào (banner thông báo).
@@ -51,7 +51,7 @@ async function actionsFor(targetId: string) {
 describe('F18 — thư viện bộ từ', () => {
   it('tạo bộ ẩn, thêm / sửa / xóa thẻ, xuất bản thì người học mới thấy', async () => {
     const { client: admin } = await registerAdmin()
-    const { client: learner } = await registerClient()
+    const { client: learner } = await registerOnboardedClient()
 
     const input = deckInput()
     const { deck } = await json<{ deck: LibraryDeck }>(

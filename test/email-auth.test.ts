@@ -157,4 +157,16 @@ describe('password reset', () => {
     })
     expect(res.status).toBe(400)
   })
+
+  it('sends the https web link even when the mobile app asks for platform=mobile', async () => {
+    // App di động mở link web (deep link `memora://` bị nhiều ứng dụng email chặn).
+    const { email } = await registerClient()
+    const res = await new TestClient().request('/v1/auth/forgot-password', {
+      json: { email, platform: 'mobile' },
+    })
+    expect(res.status).toBe(204)
+    const sent = [...sentEmails].reverse().find((e) => e.to === email)
+    expect(sent?.text).toContain('http://app.test/reset-password?token=')
+    expect(sent?.text).not.toContain('memora://')
+  })
 })

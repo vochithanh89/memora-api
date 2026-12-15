@@ -20,6 +20,7 @@ import {
   verifyEmail,
 } from '../services/email-auth'
 import { googleRoutes } from './google'
+import { mobileAuthRoutes } from './mobile-auth'
 
 const registerBody = z.object({
   email: emailSchema,
@@ -51,6 +52,7 @@ async function sendSafely(task: Promise<void>, requestId: string) {
 
 export const authRoutes = new Hono<AppEnv>()
   .route('/google', googleRoutes)
+  .route('/mobile', mobileAuthRoutes)
   .post('/register', authRateLimit, validate('json', registerBody), async (c) => {
     const db = c.var.db
     const user = await registerUser(db, c.req.valid('json'))

@@ -8,13 +8,23 @@ import { verifyAccessToken } from '../lib/tokens'
 
 export const unauthorized = () => new AppError(401, 'unauthorized', 'Authentication required')
 
+/** Trích xuất token từ `Authorization: Bearer <token>`; nếu không có header thì fallback sang cookie. */
+function resolveAccessToken(c: { req: { header: (name: string) => string | undefined } }): string | undefined {
+  const authHeader = c.req.header('authorization')
+  if (authHeader !== undefined) {
+    const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim())
+    return match ? match[1] : undefined
+  }
+  return getAccessToken(c as Parameters<typeof getAccessToken>[0])
+}
+
 /**
- * Đọc access token từ cookie, gán `c.var.userId` và `c.var.userRole`. Thiếu / hết hạn / sai chữ ký
- * → 401. Còn đọc dòng `users` (theo khóa chính) để tài khoản bị admin khóa (F18) bị chặn ngay,
- * không đợi access token hết hạn: trả 401 như hết phiên, refresh token đã bị thu hồi lúc khóa.
+ * Đọc access token từ Authorization Bearer header (Mobile) hoặc cookie (Web), gán `c.var.userId`
+ * và `c.var.userRole`. Thiếu / hết hạn / sai chữ ký → 401. Còn đọc dòng `users` (theo khóa chính)
+ * để tài khoản bị admin khóa (F18) bị chặn ngay, không đợi access token hết hạn.
  */
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  const token = getAccessToken(c)
+  const token = resolveAccessToken(c)
   const userId = token ? await verifyAccessToken(token, c.env.JWT_SECRET) : null
   if (!userId) throw unauthorized()
 

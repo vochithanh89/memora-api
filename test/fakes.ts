@@ -1,4 +1,6 @@
 import { vi } from 'vitest'
+import { base64UrlEncode } from '../src/lib/tokens'
+import { resetGoogleJwksCache } from '../src/services/google'
 
 // Worker chạy chung isolate với test (vitest-pool-workers) nên chặn `fetch` toàn cục là giả lập
 // được các dịch vụ bên ngoài: Resend (gửi email), token endpoint của Google và Gemini (F6).
@@ -12,6 +14,14 @@ let googleTokenHandler: GoogleTokenHandler | null = null
 /** Cấu hình phản hồi của `POST https://oauth2.googleapis.com/token` cho test tiếp theo. */
 export function mockGoogleToken(handler: GoogleTokenHandler) {
   googleTokenHandler = handler
+}
+
+type GoogleJwksHandler = () => Response | Promise<Response>
+let googleJwksHandler: GoogleJwksHandler | null = null
+
+/** Cấu hình phản hồi của `GET https://www.googleapis.com/oauth2/v3/certs` cho test tiếp theo. */
+export function mockGoogleJwks(handler: GoogleJwksHandler) {
+  googleJwksHandler = handler
 }
 
 /** Request gửi tới Gemini: header API key + body generateContent */
@@ -68,6 +78,11 @@ export function installFetchFakes() {
       return googleTokenHandler(new URLSearchParams(await request.text()))
     }
 
+    if (request.url === 'https://www.googleapis.com/oauth2/v3/certs') {
+      if (!googleJwksHandler) return new Response('no jwks handler', { status: 500 })
+      return googleJwksHandler()
+    }
+
     if (request.url.startsWith('https://generativelanguage.googleapis.com/')) {
       const call = {
         url: request.url,
@@ -88,6 +103,8 @@ export function installFetchFakes() {
 export function resetFakes() {
   sentEmails.length = 0
   googleTokenHandler = null
+  googleJwksHandler = null
+  resetGoogleJwksCache()
   geminiCalls.length = 0
   geminiHandler = null
   vi.restoreAllMocks()
@@ -106,4 +123,56 @@ export function fakeIdToken(claims: Record<string, unknown>) {
   const encode = (value: unknown) =>
     btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
   return `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode(claims)}.signature`
+}
+
+export type GoogleTestKeyPair = {
+  kid: string
+  privateKey: CryptoKey
+  publicJwk: JsonWebKey & { kid: string; alg: string; use: string; kty: string }
+}
+
+/** Tạo cặp khóa RSA RS256 để ký Google ID Token thật trong test. */
+export async function createGoogleTestKeyPair(kid = 'test-key-1'): Promise<GoogleTestKeyPair> {
+  const pair = (await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify'],
+  )) as CryptoKeyPair
+
+  const exported = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey
+  return {
+    kid,
+    privateKey: pair.privateKey,
+    publicJwk: {
+      ...exported,
+      kty: 'RSA',
+      alg: 'RS256',
+      use: 'sig',
+      kid,
+    },
+  }
+}
+
+/** Ký Google ID Token bằng khóa RS256 thật cho `POST /v1/auth/mobile/google`. */
+export async function signGoogleIdToken(
+  claims: Record<string, unknown>,
+  keyPair: GoogleTestKeyPair,
+  headerOverrides: Record<string, unknown> = {},
+): Promise<string> {
+  const encodeJson = (value: unknown) =>
+    base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)))
+  const header = encodeJson({ alg: 'RS256', typ: 'JWT', kid: keyPair.kid, ...headerOverrides })
+  const payload = encodeJson(claims)
+  const signingInput = `${header}.${payload}`
+  const sig = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    keyPair.privateKey,
+    new TextEncoder().encode(signingInput),
+  )
+  return `${signingInput}.${base64UrlEncode(new Uint8Array(sig))}`
 }

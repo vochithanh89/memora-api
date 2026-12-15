@@ -38,6 +38,8 @@ const passwordBody = z.object({
   // Không bắt buộc khi tài khoản chưa có mật khẩu (tạo bằng Google); service tự kiểm tra.
   currentPassword: z.string().max(128).optional(),
   newPassword: passwordSchema,
+  // Mobile không dùng cookie nên có thể gửi refreshToken hiện tại để giữ phiên này sau khi đổi mật khẩu.
+  refreshToken: z.string().min(1).max(200).optional(),
 })
 
 /** Danh sách mã không trùng, ít nhất 1 phần tử */
@@ -90,10 +92,12 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(await recordTrialUsage(c.var.db, c.var.userId))
   })
   .post('/password', validate('json', passwordBody), async (c) => {
+    const body = c.req.valid('json')
     await changePassword(c.var.db, c.var.userId, {
-      ...c.req.valid('json'),
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
       // Giữ phiên hiện tại, đăng xuất mọi thiết bị khác
-      keepRefreshToken: getRefreshToken(c),
+      keepRefreshToken: getRefreshToken(c) ?? body.refreshToken,
     })
     return c.body(null, 204)
   })

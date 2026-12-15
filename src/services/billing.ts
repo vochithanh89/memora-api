@@ -66,15 +66,28 @@ export async function getPlan(db: Db, env: Env, userId: string) {
 /** Mã đơn gửi sang VNPay: chữ và số, duy nhất */
 const newTxnRef = () => `MEM${Date.now()}${crypto.randomUUID().replace(/-/g, '').slice(0, 6)}`
 
+export type BillingPlatform = 'web' | 'mobile'
+
+/**
+ * URL VNPay chuyển trình duyệt về sau khi thanh toán. Mobile về trang `vnpay/mobile-redirect` của
+ * API (qua proxy `/api` của frontend, như redirect URI của Google), trang đó mở deep link của app.
+ */
+export function resolveBillingReturnUrl(env: Env, platform: BillingPlatform = 'web'): string {
+  return platform === 'mobile'
+    ? `${env.APP_URL}/api/v1/billing/vnpay/mobile-redirect`
+    : `${env.APP_URL}/billing/return`
+}
+
 export async function createCheckout(
   db: Db,
   env: Env,
   userId: string,
-  opts: { ipAddr: string },
+  opts: { ipAddr: string; platform?: BillingPlatform },
 ): Promise<{ paymentUrl: string; txnRef: string }> {
   const config = vnpayConfig(env)
   if (!config) throw paymentUnavailable()
 
+  const returnUrl = resolveBillingReturnUrl(env, opts.platform ?? 'web')
   const { premiumPriceVnd: amount, premiumDays: days } = await getSettings(db)
   const txnRef = newTxnRef()
   await db.insert(payments).values({ userId, txnRef, amount, days, months: 1 })
@@ -82,10 +95,19 @@ export async function createCheckout(
     txnRef,
     amount,
     orderInfo: `Thanh toan Memora Premium ${days} ngay ${txnRef}`,
-    returnUrl: `${env.APP_URL}/billing/return`,
+    returnUrl,
     ipAddr: opts.ipAddr,
   })
   return { paymentUrl, txnRef }
+}
+
+export async function getPaymentStatus(db: Db, userId: string, txnRef: string) {
+  const [row] = await db
+    .select(paymentColumns)
+    .from(payments)
+    .where(and(eq(payments.txnRef, txnRef), eq(payments.userId, userId)))
+  if (!row) throw notFound('Payment')
+  return { payment: row, access: await getAccess(db, userId) }
 }
 
 /** Mã phản hồi IPN theo tài liệu VNPay */

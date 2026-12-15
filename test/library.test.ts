@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CEFR_LEVELS, LIBRARY_DECKS } from '../data/library'
 import { validateLibrary } from '../scripts/seed-library'
-import { registerClient, TestClient } from './helpers'
+import { registerOnboardedClient, TestClient } from './helpers'
 
 type LibraryItem = {
   id: string
@@ -28,7 +28,7 @@ describe('library data', () => {
 
 describe('GET /v1/library', () => {
   it('lists every deck in level order with sample words', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const items = await listLibrary(client)
     expect(items.map((d) => d.slug)).toEqual(LIBRARY_DECKS.map((d) => d.slug))
 
@@ -39,7 +39,7 @@ describe('GET /v1/library', () => {
   })
 
   it('filters by level and searches title or topic', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const b2 = await listLibrary(client, '?level=B2')
     expect(b2.length).toBeGreaterThan(0)
     expect(b2.every((d) => d.level === 'B2')).toBe(true)
@@ -58,7 +58,7 @@ describe('GET /v1/library', () => {
 
 describe('GET /v1/library/:id', () => {
   it('returns the deck with its cards in order', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const [first] = await listLibrary(client)
     const res = await client.request(`/v1/library/${first!.id}`)
     const body = (await res.json()) as {
@@ -73,7 +73,7 @@ describe('GET /v1/library/:id', () => {
 
 describe('POST /v1/library/:id/add', () => {
   it('copies the deck into my decks and marks it as added', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const [first] = await listLibrary(client)
 
     const res = await client.request(`/v1/library/${first!.id}/add`, { method: 'POST' })
@@ -94,7 +94,7 @@ describe('POST /v1/library/:id/add', () => {
   })
 
   it('returns the existing copy instead of adding the same deck twice', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const [first] = await listLibrary(client)
     const add = () => client.request(`/v1/library/${first!.id}/add`, { method: 'POST' })
 
@@ -108,8 +108,8 @@ describe('POST /v1/library/:id/add', () => {
   })
 
   it('keeps copies independent between users and from the library', async () => {
-    const { client: alice } = await registerClient()
-    const { client: bob } = await registerClient()
+    const { client: alice } = await registerOnboardedClient()
+    const { client: bob } = await registerOnboardedClient()
     const [first] = await listLibrary(alice)
 
     const aliceDeck = (
@@ -141,7 +141,7 @@ describe('POST /v1/library/:id/add', () => {
 
 describe('age groups (F15)', () => {
   it('filters the library by age group', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     const res = await client.request('/v1/library?age=kids')
     const items = ((await res.json()) as { items: { level: string; ageGroups: string[] }[] }).items
     expect(items.length).toBeGreaterThan(0)
@@ -152,7 +152,7 @@ describe('age groups (F15)', () => {
   })
 
   it('recommends only decks for the age group given in the survey', async () => {
-    const { client } = await registerClient()
+    const { client } = await registerOnboardedClient()
     await client.request('/v1/me/learning-profile', {
       method: 'PUT',
       json: {
