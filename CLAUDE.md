@@ -25,6 +25,7 @@ Workspace gốc gọi các script bên dưới theo đúng tên, nên không đ�
 | `npm run db:generate`                             | `drizzle-kit generate` (sau khi sửa `src/db/schema.ts`)                                            |
 | `npm run db:migrate`                              | `drizzle-kit migrate` vào DB trong `DATABASE_URL`                                                  |
 | `npm run db:seed`                                 | `tsx scripts/seed.ts` — thư viện bộ từ mẫu + tài khoản demo                                        |
+| `npm run db:seed:users`                           | User mẫu (id `5eed0000-…`, gmail; 40, `-- --count 50`): gói, giao dịch, học, log AI, nhật ký admin |
 | `npm run db:seed:library`                         | Thêm bộ từ mẫu còn thiếu từ `data/library` (không ghi đè); `-- --reset` ghi đè; CI chạy khi deploy |
 | `npm run db:check-library`                        | Kiểm tra dữ liệu `data/library` (không cần DB), in số bộ / số từ mỗi trình độ                      |
 | `npm run db:score-difficulty`                     | AI chấm bù độ khó cho các từ chưa có trong `word_difficulty` (F17)                                 |
