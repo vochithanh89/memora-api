@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../env'
-import { AppError } from '../lib/errors'
+import { validate } from '../lib/validate'
 import { requireAuth } from '../middlewares/auth'
 import {
   confirmVnpayPayment,
@@ -14,6 +14,7 @@ import {
 /** Tham số query giữ nguyên như VNPay gửi (URLSearchParams giải mã `+` thành khoảng trắng). */
 const queryParams = (url: string) => Object.fromEntries(new URL(url).searchParams)
 
+/** Deep link của app di động (scheme cố định lúc build app). */
 const MOBILE_BILLING_DEEP_LINK = 'memora://billing/return'
 
 const checkoutBodySchema = z.object({
@@ -43,23 +44,9 @@ function buildMobileRedirectTarget(rawUrl: string): string {
 const authed = new Hono<AppEnv>()
   .use(requireAuth)
   .get('/plan', async (c) => c.json(await getPlan(c.var.db, c.env, c.var.userId)))
-  .post('/checkout', async (c) => {
-    const rawBody = await c.req.text()
-    let platform: 'web' | 'mobile' = 'web'
-    if (rawBody.trim().length > 0) {
-      let json: unknown
-      try {
-        json = JSON.parse(rawBody)
-      } catch {
-        throw new AppError(400, 'validation_error', 'Invalid JSON body')
-      }
-      const parsed = checkoutBodySchema.safeParse(json)
-      if (!parsed.success) {
-        throw new AppError(400, 'validation_error', 'Invalid checkout payload')
-      }
-      platform = parsed.data.platform
-    }
-
+  // Web gọi không có body (validator coi là `{}`) → platform 'web'.
+  .post('/checkout', validate('json', checkoutBodySchema), async (c) => {
+    const { platform } = c.req.valid('json')
     const ipAddr = c.req.header('cf-connecting-ip') ?? '127.0.0.1'
     return c.json(await createCheckout(c.var.db, c.env, c.var.userId, { ipAddr, platform }), 201)
   })

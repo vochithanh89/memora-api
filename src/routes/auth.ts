@@ -16,22 +16,17 @@ import {
 import {
   requestPasswordReset,
   resetPassword,
-  resolvePasswordResetBaseUrl,
-  resolveVerificationBaseUrl,
   sendVerificationEmail,
   verifyEmail,
 } from '../services/email-auth'
 import { googleRoutes } from './google'
 import { mobileAuthRoutes } from './mobile-auth'
 
-const platformSchema = z.enum(['web', 'mobile']).default('web')
-
 const registerBody = z.object({
   email: emailSchema,
   password: passwordSchema,
   name: nameSchema,
   timezone: timezoneSchema.optional(),
-  platform: platformSchema,
 })
 
 const loginBody = z.object({
@@ -40,11 +35,7 @@ const loginBody = z.object({
   password: z.string().min(1).max(128),
 })
 
-const resendVerificationBody = z.object({
-  email: emailSchema,
-  platform: platformSchema,
-})
-const forgotPasswordBody = resendVerificationBody
+const emailBody = z.object({ email: emailSchema })
 const tokenSchema = z.string().min(1).max(200)
 
 /**
@@ -64,10 +55,8 @@ export const authRoutes = new Hono<AppEnv>()
   .route('/mobile', mobileAuthRoutes)
   .post('/register', authRateLimit, validate('json', registerBody), async (c) => {
     const db = c.var.db
-    const { platform, ...input } = c.req.valid('json')
-    resolveVerificationBaseUrl(c.env, platform)
-    const user = await registerUser(db, input)
-    await sendSafely(sendVerificationEmail(db, c.env, user.email, platform), c.var.requestId)
+    const user = await registerUser(db, c.req.valid('json'))
+    await sendSafely(sendVerificationEmail(db, c.env, user.email), c.var.requestId)
     // Chưa đăng nhập: phải bấm link trong email trước.
     return c.json({ user }, 201)
   })
@@ -85,25 +74,16 @@ export const authRoutes = new Hono<AppEnv>()
     return c.json({ user })
   })
   // Luôn trả 204 dù email có tồn tại / đã xác thực hay không (không lộ thông tin tài khoản).
-  .post(
-    '/resend-verification',
-    emailRateLimit,
-    validate('json', resendVerificationBody),
-    async (c) => {
-      const { email, platform } = c.req.valid('json')
-      resolveVerificationBaseUrl(c.env, platform)
-      await sendSafely(
-        sendVerificationEmail(c.var.db, c.env, email, platform),
-        c.var.requestId,
-      )
-      return c.body(null, 204)
-    },
-  )
-  .post('/forgot-password', emailRateLimit, validate('json', forgotPasswordBody), async (c) => {
-    const { email, platform } = c.req.valid('json')
-    resolvePasswordResetBaseUrl(c.env, platform)
+  .post('/resend-verification', emailRateLimit, validate('json', emailBody), async (c) => {
     await sendSafely(
-      requestPasswordReset(c.var.db, c.env, email, platform),
+      sendVerificationEmail(c.var.db, c.env, c.req.valid('json').email),
+      c.var.requestId,
+    )
+    return c.body(null, 204)
+  })
+  .post('/forgot-password', emailRateLimit, validate('json', emailBody), async (c) => {
+    await sendSafely(
+      requestPasswordReset(c.var.db, c.env, c.req.valid('json').email),
       c.var.requestId,
     )
     return c.body(null, 204)

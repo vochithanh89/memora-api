@@ -6,12 +6,6 @@ LLM_API_KEY=
 
 # Frontend local (link trong email và redirect sau khi đăng nhập Google)
 APP_URL=http://localhost:4321
-# URL xác thực email riêng cho Web (mặc định fallback về APP_URL nếu bỏ trống)
-WEB_APP_URL=http://localhost:4321
-# URL deep link xác thực email cho Mobile (Android/iOS)
-MOBILE_APP_URL=memora://verify-email
-# URL deep link đặt lại mật khẩu cho Mobile (Android/iOS)
-MOBILE_PASSWORD_RESET_URL=memora://reset-password
 
 # Để trống RESEND_API_KEY thì email chỉ được in ra console của `npm run dev`, không gửi thật.
 # Với key thật mà chưa verify domain, dùng sender test của Resend (chỉ gửi được tới email chủ tài khoản).
@@ -28,7 +22,3 @@ GOOGLE_CLIENT_SECRET=
 # Thẻ test (NCB): 9704198526191432198 / NGUYEN VAN A / 07/15 / OTP 123456
 VNPAY_TMN_CODE=
 VNPAY_HASH_SECRET=
-
-WEB_APP_URL=http://localhost:4321
-MOBILE_APP_URL=memora://verify-email
-MOBILE_PASSWORD_RESET_URL=memora://reset-password

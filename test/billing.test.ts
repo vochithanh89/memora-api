@@ -1,9 +1,7 @@
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { payments, users } from '../src/db/schema'
-import type { WorkerEnv } from '../src/env'
 import { hmacSha512, signData } from '../src/lib/vnpay'
-import { createCheckout, resolveBillingReturnUrl } from '../src/services/billing'
 import {
   createDeck,
   PASSWORD,
@@ -16,6 +14,13 @@ import {
 
 // Trùng với vitest.config.ts
 const HASH_SECRET = 'test-vnpay-secret'
+
+/**
+ * Heartbeat cộng số giây thật giữa hai nhịp (làm tròn), nên lúc nhiều file test chạy song song
+ * có thể lệch 1–2 giây so với khoảng đã đặt cho `trialBeatAt`.
+ */
+const expectSecondsNear = (actual: number, expected: number) =>
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(2)
 
 type Me = { isPremium: boolean; premiumUntil: string | null; trialSecondsLeft: number }
 
@@ -232,7 +237,7 @@ describe('W-08B — Trial Activation & Premium Access Protection', () => {
     await setUser(user.id, { trialBeatAt: sql`now() - interval '25 seconds'` })
     const beat2 = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
     expect(beat2.status).toBe(200)
-    expect(await beat2.json()).toMatchObject({ trialSecondsLeft: 575 })
+    expectSecondsNear(((await beat2.json()) as { trialSecondsLeft: number }).trialSecondsLeft, 575)
   })
 
   it('mở khóa Premium Trial và heartbeat ngay sau khi Skip onboarding', async () => {
@@ -243,7 +248,7 @@ describe('W-08B — Trial Activation & Premium Access Protection', () => {
     await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
     await setUser(user.id, { trialBeatAt: sql`now() - interval '20 seconds'` })
     const beat = await client.request('/v1/me/trial/heartbeat', { method: 'POST' })
-    expect(await beat.json()).toMatchObject({ trialSecondsLeft: 580 })
+    expectSecondsNear(((await beat.json()) as { trialSecondsLeft: number }).trialSecondsLeft, 580)
   })
 
   it('giữ nguyên Paid Premium, Admin bypass, không reset khi logout/login và không double-count', async () => {
@@ -266,7 +271,7 @@ describe('W-08B — Trial Activation & Premium Access Protection', () => {
       learner.client.request('/v1/me/trial/heartbeat', { method: 'POST' }),
     ])
     const afterDoubleBeat = (await me(learner.client)).trialSecondsLeft
-    expect(afterDoubleBeat).toBe(570)
+    expectSecondsNear(afterDoubleBeat, 570)
 
     await learner.client.request('/v1/auth/logout', { method: 'POST' })
     const reloginClient = new TestClient()
@@ -274,7 +279,7 @@ describe('W-08B — Trial Activation & Premium Access Protection', () => {
       json: { email: learner.email, password: PASSWORD },
     })
     expect(loginRes.status).toBe(200)
-    expect((await me(reloginClient)).trialSecondsLeft).toBe(570)
+    expect((await me(reloginClient)).trialSecondsLeft).toBe(afterDoubleBeat)
   })
 })
 
@@ -419,59 +424,26 @@ describe('F16 — thanh toán VNPay', () => {
     )
   })
 
-  it('CP21: checkout platform=mobile uses configured HTTPS Return URL and rejects missing/non-HTTPS', async () => {
-    const { client, user } = await registerClient()
-    const res = await client.request('/v1/billing/checkout', {
-      method: 'POST',
-      json: { platform: 'mobile' },
-    })
-    expect(res.status).toBe(201)
-    const body = (await res.json()) as { paymentUrl: string; txnRef: string }
-    const url = new URL(body.paymentUrl)
-    expect(url.searchParams.get('vnp_ReturnUrl')).toBe(
-      'https://api.memora.test/v1/billing/vnpay/mobile-redirect',
+  it('CP21: checkout chọn Return URL theo platform, suy ra từ APP_URL', async () => {
+    const { client } = await registerClient()
+    const returnUrl = async (init: Parameters<TestClient['request']>[1]) => {
+      const res = await client.request('/v1/billing/checkout', { method: 'POST', ...init })
+      expect(res.status).toBe(201)
+      const { paymentUrl } = (await res.json()) as { paymentUrl: string }
+      return new URL(paymentUrl).searchParams.get('vnp_ReturnUrl')
+    }
+
+    // Mobile: trang chuyển tiếp của API, đi qua proxy /api của frontend
+    expect(await returnUrl({ json: { platform: 'mobile' } })).toBe(
+      'http://app.test/api/v1/billing/vnpay/mobile-redirect',
     )
+    // Web gọi không có body như trước
+    expect(await returnUrl({})).toBe('http://app.test/billing/return')
+    expect(await returnUrl({ json: {} })).toBe('http://app.test/billing/return')
 
-    expect(() =>
-      resolveBillingReturnUrl({ APP_URL: 'http://app.test' } as unknown as WorkerEnv, 'mobile'),
-    ).toThrow('MOBILE_BILLING_RETURN_URL must be configured as an absolute HTTPS URL')
-
-    expect(() =>
-      resolveBillingReturnUrl(
-        {
-          APP_URL: 'http://app.test',
-          MOBILE_BILLING_RETURN_URL: 'http://localhost:8787/v1/billing/vnpay/mobile-redirect',
-        } as unknown as WorkerEnv,
-        'mobile',
-      ),
-    ).toThrow('MOBILE_BILLING_RETURN_URL must be configured as an absolute HTTPS URL')
-
-    expect(() =>
-      resolveBillingReturnUrl(
-        {
-          APP_URL: 'http://app.test',
-          MOBILE_BILLING_RETURN_URL: 'memora://billing/return',
-        } as unknown as WorkerEnv,
-        'mobile',
-      ),
-    ).toThrow('MOBILE_BILLING_RETURN_URL must be configured as an absolute HTTPS URL')
-
-    const { db, close } = testDb()
-    await expect(
-      createCheckout(
-        db,
-        {
-          APP_URL: 'http://app.test',
-          VNPAY_TMN_CODE: 'TESTTMN1',
-          VNPAY_HASH_SECRET: HASH_SECRET,
-          VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
-          MOBILE_BILLING_RETURN_URL: '',
-        } as unknown as WorkerEnv,
-        user.id,
-        { ipAddr: '127.0.0.1', platform: 'mobile' },
-      ),
-    ).rejects.toThrow('MOBILE_BILLING_RETURN_URL must be configured as an absolute HTTPS URL')
-    await close()
+    const bad = await client.request('/v1/billing/checkout', { json: { platform: 'tv' } })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toMatchObject({ error: { code: 'validation_error' } })
   })
 
   it('CP21: mobile-redirect bridge preserves vnp_* params, uses fixed memora://billing/return, and does not update DB', async () => {

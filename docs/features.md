@@ -65,7 +65,7 @@ F0 Nền tảng ─► F1 Auth ─► F2 Hồ sơ
   - Refresh token sống 30 ngày, DB chỉ lưu hash, rotate sau mỗi lần refresh.
   - **Nếu một refresh token đã dùng rồi bị dùng lại, thu hồi toàn bộ token của user đó.**
   - Cả hai đặt trong cookie `httpOnly; Secure; SameSite=Lax`.
-- **App di động:** `/auth/mobile/login`, `/auth/mobile/refresh`, `/auth/mobile/logout` trả / nhận token qua JSON, access token gửi bằng header `Authorization: Bearer`. Refresh trúng grace trả **409** `refresh_in_progress` (không phải 401), app chỉ nên chạy một lần refresh tại một thời điểm. Đăng nhập Google chưa hỗ trợ trên app: tài khoản Google phải đặt mật khẩu ở web trước.
+- **App di động:** `/auth/mobile/login`, `/auth/mobile/refresh`, `/auth/mobile/logout` trả / nhận token qua JSON, access token gửi bằng header `Authorization: Bearer`. Refresh trúng grace trả **409** `refresh_in_progress` (không phải 401), app chỉ nên chạy một lần refresh tại một thời điểm. Đăng nhập Google qua `/auth/mobile/google`: app gửi ID token xin bằng Web Client ID (`GOOGLE_CLIENT_ID`), server tự kiểm tra chữ ký theo JWKS của Google. Link trong email xác thực / đặt lại mật khẩu luôn là trang web (`APP_URL/...`, https), kể cả khi đăng ký từ app: deep link `memora://` bị nhiều ứng dụng email chặn.
 - **Rate limit:** `/auth/login` và `/auth/register` giới hạn theo IP (Rate Limiting binding).
 - **Nhóm A/B:** lúc đăng ký gán `ab_group = hash(user.id) % 2`. Giá trị này không đổi về sau.
 - **Test:** trùng email, sai mật khẩu, token hết hạn, refresh token bị dùng lại, route cần đăng nhập trả 401.
@@ -283,7 +283,8 @@ Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng 
 | AI (`POST /ai/*`), trắc nghiệm (`GET /decks/:id/quiz`), thêm bộ thư viện (`POST /library/:id/add`), biểu đồ (`stats/timeline`, `stats/forgetting-curve`) | —                                   | ✓                                    |
 
 - **Quyền truy cập** (`src/services/premium.ts`):
-  - Có quyền Premium khi `premium_until > now()` **hoặc** còn thời gian dùng thử.
+  - Có quyền Premium khi `premium_until > now()` **hoặc** đã làm khảo sát ban đầu (F13, làm hoặc bỏ qua) và còn thời gian dùng thử.
+  - Chưa làm khảo sát thì dùng thử chưa bắt đầu: heartbeat không tính giờ, tính năng Premium trả 402, giới hạn bộ từ như gói miễn phí. `trialSecondsLeft` vẫn trả số giây còn lại, nên client tính quyền bằng `isPremium || (!needsOnboarding && trialSecondsLeft > 0)`. Web không bị ảnh hưởng vì middleware bắt làm khảo sát trước.
   - Endpoint Premium dùng middleware `requirePremium`; không đủ quyền thì trả **402** `premium_required`.
   - Không có Premium mà tạo bộ từ thứ 4 thì trả **402** `free_deck_limit`. Ai đã có nhiều hơn 3 bộ vẫn giữ nguyên, chỉ không tạo thêm được.
 - **Dùng thử 10 phút sử dụng** (cấu hình `trialMinutes`, mặc định 10): tính theo thời gian thật sự dùng app, không phải 10 phút kể từ lúc đăng ký.
@@ -294,7 +295,7 @@ Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng 
 - **Tạo đơn VNPay** (API v2.1.0, `src/lib/vnpay.ts` và `src/services/billing.ts`): `POST /billing/checkout` tạo đơn trong bảng `payments` (trạng thái `pending`, `txn_ref` duy nhất) rồi trả URL thanh toán đã ký.
   - Cách ký: sắp xếp tham số theo key, encode giống `urlencode` (khoảng trắng thành `+`), rồi `vnp_SecureHash = HMAC-SHA512(hash secret, chuỗi đó)` bằng `crypto.subtle`.
   - `vnp_Amount` bằng số tiền × 100. Ngày giờ theo GMT+7. Đơn hết hạn sau 15 phút.
-  - Return URL là `APP_URL/billing/return`.
+  - Return URL là `APP_URL/billing/return`. App di động gửi `{platform: 'mobile'}`: Return URL là `APP_URL/api/v1/billing/vnpay/mobile-redirect` (qua proxy của frontend), trang này chuyển sang deep link `memora://billing/return?vnp_*`; app gọi `/billing/vnpay/return` để xác nhận, hoặc `/billing/payments/:txnRef` để xem trạng thái.
 - **Xác nhận đơn** (`confirmVnpayPayment()`): kiểm tra theo thứ tự VNPay yêu cầu, mỗi bước sai trả một mã riêng.
   - Chữ ký (`97`) → đơn tồn tại (`01`) → số tiền (`04`) → đơn chưa xác nhận (`02`) → ghi kết quả (`00`).
   - Thanh toán thành công khi `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`. Khi đó cộng 30 ngày vào `premium_until` (còn hạn thì cộng nối tiếp), trong cùng transaction với việc cập nhật đơn.
@@ -307,9 +308,9 @@ Mô hình freemium: học và ôn flashcard luôn miễn phí, các tính năng 
 - **Tài khoản demo** có Premium 1 năm (`db:seed`).
 - **Từ F18:** giá, số ngày mỗi lần mua, thời gian dùng thử, giới hạn bộ từ miễn phí là cấu hình runtime do admin chỉnh (xem F18 đợt 3), không còn là hằng số.
 - **Test** (`test/billing.test.ts`):
-  - Dùng thử: heartbeat với nhịp gần / xa, tối đa 60 giây mỗi nhịp, không âm; gọi tính năng Premium cũng tính giờ.
+  - Dùng thử: heartbeat với nhịp gần / xa, tối đa 60 giây mỗi nhịp, không âm; gọi tính năng Premium cũng tính giờ; chưa làm khảo sát thì không tính giờ và không có quyền dùng thử.
   - Quyền: 402 cho từng tính năng khi hết dùng thử; giới hạn 3 bộ; Premium hết hạn.
-  - Checkout: URL được ký đúng.
+  - Checkout: URL được ký đúng; Return URL theo `platform`; trang `mobile-redirect` chỉ chuyển tham số `vnp_*`.
   - IPN: thành công thì cộng đúng 30 ngày và chỉ một lần; mua tiếp thì cộng nối tiếp; chữ ký sai, dữ liệu bị sửa, sai số tiền, đơn không tồn tại; thanh toán thất bại.
   - Return URL: xác nhận được khi IPN chưa tới; user khác nhận 404.
 

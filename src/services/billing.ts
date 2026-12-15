@@ -1,6 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import type { WorkerEnv } from '../env'
 import { payments, users } from '../db/schema'
 import { AppError, notFound } from '../lib/errors'
 import { buildPaymentUrl, verifySignature, type VnpayConfig, type VnpayParams } from '../lib/vnpay'
@@ -69,33 +68,19 @@ const newTxnRef = () => `MEM${Date.now()}${crypto.randomUUID().replace(/-/g, '')
 
 export type BillingPlatform = 'web' | 'mobile'
 
-export function resolveBillingReturnUrl(env: WorkerEnv, platform: BillingPlatform = 'web'): string {
-  if (platform === 'mobile') {
-    const raw = env.MOBILE_BILLING_RETURN_URL?.trim()
-    if (raw) {
-      try {
-        const parsed = new URL(raw)
-        if (parsed.protocol === 'https:' && parsed.hostname.length > 0) {
-          return parsed.toString()
-        }
-      } catch {
-        // Fall through to throw configuration error below
-      }
-    }
-    throw new AppError(
-      500,
-      'mobile_billing_return_unavailable',
-      'MOBILE_BILLING_RETURN_URL must be configured as an absolute HTTPS URL',
-    )
-  }
-
-  const webBase = (env.WEB_APP_URL?.trim() || env.APP_URL).replace(/\/+$/, '')
-  return `${webBase}/billing/return`
+/**
+ * URL VNPay chuyển trình duyệt về sau khi thanh toán. Mobile về trang `vnpay/mobile-redirect` của
+ * API (qua proxy `/api` của frontend, như redirect URI của Google), trang đó mở deep link của app.
+ */
+export function resolveBillingReturnUrl(env: Env, platform: BillingPlatform = 'web'): string {
+  return platform === 'mobile'
+    ? `${env.APP_URL}/api/v1/billing/vnpay/mobile-redirect`
+    : `${env.APP_URL}/billing/return`
 }
 
 export async function createCheckout(
   db: Db,
-  env: WorkerEnv,
+  env: Env,
   userId: string,
   opts: { ipAddr: string; platform?: BillingPlatform },
 ): Promise<{ paymentUrl: string; txnRef: string }> {
