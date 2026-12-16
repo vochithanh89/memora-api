@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsv, toCsv } from '../src/lib/csv'
+import { errorDetails } from '../src/lib/errors'
 import { DEFAULT_SETTINGS, resolveSettings } from '../src/services/settings'
 import { computeStreak } from '../src/services/stats'
 import {
@@ -150,5 +151,21 @@ describe('resolveSettings (F18)', () => {
     expect(settings.trialMinutes).toBe(DEFAULT_SETTINGS.trialMinutes)
     expect(settings.announcement).toEqual(DEFAULT_SETTINGS.announcement)
     expect(settings).not.toHaveProperty('unknownKey')
+  })
+})
+
+describe('errorDetails', () => {
+  it('keeps message and cause so Workers Logs do not show an empty error', () => {
+    const details = errorDetails(new Error('Resend responded 403', { cause: new Error('inner') }))
+    expect(details).toMatchObject({
+      error: 'Resend responded 403',
+      errorName: 'Error',
+      cause: { error: 'inner' },
+    })
+    expect(JSON.parse(JSON.stringify(details)).error).toBe('Resend responded 403')
+  })
+
+  it('stringifies non-Error values', () => {
+    expect(errorDetails('boom')).toEqual({ error: 'boom' })
   })
 })

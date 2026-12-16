@@ -1,7 +1,7 @@
 import type { ErrorHandler, NotFoundHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import type { AppEnv } from '../env'
-import { AppError } from '../lib/errors'
+import { AppError, errorDetails } from '../lib/errors'
 
 export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof AppError) {
@@ -10,7 +10,7 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof HTTPException) {
     return c.json({ error: { code: 'http_error', message: err.message } }, err.status)
   }
-  console.error({ requestId: c.var.requestId, error: err })
+  console.error({ requestId: c.var.requestId, message: 'Unhandled error', ...errorDetails(err) })
   return c.json({ error: { code: 'internal_error', message: 'Internal server error' } }, 500)
 }
 

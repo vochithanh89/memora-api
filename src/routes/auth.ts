@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../env'
 import { clearAuthCookies, getRefreshToken, setAuthCookies } from '../lib/cookies'
-import { AppError } from '../lib/errors'
+import { AppError, errorDetails } from '../lib/errors'
 import { emailSchema, nameSchema, passwordSchema, timezoneSchema } from '../lib/schemas'
 import { validate } from '../lib/validate'
 import { authRateLimit, emailRateLimit } from '../middlewares/rate-limit'
@@ -46,7 +46,7 @@ async function sendSafely(task: Promise<void>, requestId: string) {
   try {
     await task
   } catch (error) {
-    console.error({ requestId, message: 'Failed to send email', error })
+    console.error({ requestId, message: 'Failed to send email', ...errorDetails(error) })
   }
 }
 
